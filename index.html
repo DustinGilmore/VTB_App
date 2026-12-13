@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="VTB Dash" />
-  <title>Surron VTB Pegasus 96V • v12</title>
+  <title>Surron VTB Pegasus 96V • v13</title>
   <style>
     :root {
       --bg: #05070b;
@@ -25,7 +25,7 @@
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      -webkit-tap-highlight-color: rgba(0, 229, 255, 0.28);
+      -webkit-tap-highlight-color: rgba(0, 229, 255, 0.3);
     }
 
     html, body {
@@ -444,7 +444,7 @@
 
     <div class="center-area" id="centerCamBox">
       <button type="button" class="start-cam-pill" onclick="startCamera()">START CAMERA</button>
-      <div class="cam-status-msg" id="camMsg">v12 Ready • Tap START CAMERA or ⚙</div>
+      <div class="cam-status-msg" id="camMsg">v13 • Tap START CAMERA or ⚙</div>
     </div>
 
     <div class="bottom-hud">
@@ -473,7 +473,7 @@
   <div class="drawer-backdrop hidden" id="drawerBackdrop" onclick="if(event.target===this) closeDrawer()">
     <div class="settings-drawer">
       <div class="drawer-hdr">
-        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600 (v12)</div>
+        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600 (v13)</div>
         <button type="button" class="close-btn" onclick="closeDrawer()">DONE</button>
       </div>
 
@@ -482,7 +482,7 @@
         <button type="button" class="btn-secondary" id="demoBtn" onclick="toggleDemo()">Demo Sim: OFF</button>
       </div>
 
-      <div class="diag-log" id="diagLog">v12 Ready • Tap Connect VTB-FOC BLE or Demo Sim: ON</div>
+      <div class="diag-log" id="diagLog">v13 JS Active • Ready</div>
 
       <div class="sec-box">
         <div class="sec-lbl">
@@ -580,20 +580,16 @@
   </div>
 
   <script>
-    window.onerror = function(msg, url, line) {
-      var cm = document.getElementById("camMsg");
-      if (cm) cm.textContent = "JS Err L" + line + ": " + msg;
-      var dl = document.getElementById("diagLog");
-      if (dl) dl.textContent = "JS Err L" + line + ": " + msg;
-      return false;
-    };
-
     function setClassFlag(el, cls, active) {
       if (!el) return;
       var cur = el.getAttribute("class") || "";
-      var parts = cur.split(/\s+/).filter(function(c) { return c && c !== cls; });
-      if (active) parts.push(cls);
-      el.setAttribute("class", parts.join(" "));
+      var parts = cur.split(" ");
+      var out = [];
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i] && parts[i] !== cls) out.push(parts[i]);
+      }
+      if (active) out.push(cls);
+      el.setAttribute("class", out.join(" "));
     }
 
     var VTB_MODES = [
@@ -959,6 +955,7 @@
     }
 
     renderHUD();
+    logDiag("v13 JS Active • Tap START CAMERA or ⚙");
   </script>
 </body>
 </html>
