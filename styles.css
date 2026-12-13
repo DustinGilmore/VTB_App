@@ -8,7 +8,7 @@
 
 :root {
   --bg: #090b10;
-  --panel: rgba(9, 13, 21, 0.88);
+  --panel: rgba(9, 13, 21, 0.9);
   --panel-solid: #101520;
   --border: rgba(255, 255, 255, 0.16);
   --text: #f3f6fc;
@@ -139,6 +139,9 @@ body.mode-split .map-pane {
   background: #070a0f;
 }
 
+/* =========================================================================
+   EDGE-FLUSH SIDE RAILS (ZERO GAP ON LEFT & RIGHT EDGES)
+   ========================================================================= */
 .hud-side-rail {
   position: fixed;
   top: 0;
@@ -158,19 +161,19 @@ body.mode-split .map-pane {
 .hud-rail-left {
   left: 0;
   width: calc(74px + var(--safe-l));
-  padding-left: max(var(--safe-l), 6px);
+  padding-left: calc(var(--safe-l) + 6px);
   padding-right: 6px;
   border-right: 1px solid var(--border);
-  border-radius: 0 14px 14px 0;
+  border-radius: 0;
 }
 
 .hud-rail-right {
   right: 0;
-  width: calc(74px + var(--safe-r));
+  width: 74px;
   padding-left: 6px;
-  padding-right: max(var(--safe-r), 6px);
+  padding-right: 6px;
   border-left: 1px solid var(--border);
-  border-radius: 14px 0 0 14px;
+  border-radius: 0;
 }
 
 .rail-top-row {
