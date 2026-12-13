@@ -1,8 +1,8 @@
-/* VTB Pegasus HUD v38 - Full Two-Way 61B Checksummed TX + Short TX Fallback */
+/* VTB Pegasus HUD v39 - Anti-Disconnect BLE + Auto-Reconnect + Safe TX */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v38";
+  var APP_VERSION = "v39";
   var bleDevice = null;
   var bleServer = null;
   var notifyChars = [];
@@ -10,15 +10,16 @@
   var rxBuffer = [];
   var lastFrameBytes = null;
   var lastFrameHex = "";
+  var reconnectTimer = null;
+  var manualDisconnect = false;
 
-  // Baseline 61-byte template from VTB-FOC-Dustin capture
   var DEFAULT_TEMPLATE = [
-    0xFF, 0xFF, 0xFF, 0x01, 0x14, 0x11, 0x60, 0x5A, 0x00, 0x00,
-    0x04, 0x23, 0x09, 0x05, 0x03, 0xC0, 0x00, 0x00, 0x00, 0x00,
+    0xFF, 0xFF, 0xFF, 0x01, 0x14, 0x11, 0x40, 0x3C, 0x00, 0x00,
+    0x04, 0x22, 0x07, 0x00, 0x03, 0x0C, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xD8, 0x0C, 0xFD, 0x91,
-    0x00, 0x00, 0x00, 0x00, 0x03, 0x01, 0x05, 0x00, 0x56, 0x00,
-    0x54, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFA, 0xAA, 0xBB, 0xCC, 0xDD
+    0x00, 0x00, 0x00, 0x00, 0x03, 0x01, 0x03, 0x00, 0x56, 0x00,
+    0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xAA, 0xBB, 0xCC, 0xDD
   ];
 
   var state = {
@@ -42,7 +43,9 @@
     followGps: true,
     darkMap: true,
     satellite: false,
-    useFull61Tx: true
+    txArmed: false,         // Safe default: prevents writing unknown frames that drop BLE
+    onlyPrimaryUart: true,  // Only target UART serial characteristic (ffe1/fff1/nus rx)
+    useFull61Tx: false      // Short command frame by default when TX is armed
   };
 
   var MODE_NAMES = {
@@ -70,7 +73,7 @@
     if (!logEl) return;
     var now = new Date();
     var ts = now.toTimeString().split(" ")[0];
-    logEl.textContent = "[" + ts + "] " + msg + "\n" + logEl.textContent.slice(0, 4500);
+    logEl.textContent = "[" + ts + "] " + msg + "\n" + logEl.textContent.slice(0, 5000);
   }
 
   /* ---------------- MAP INITIALIZATION ---------------- */
@@ -315,63 +318,88 @@
     }
   }
 
-  /* ---------------- TWO-WAY BLE TX BUILDER & SENDER ---------------- */
-  function writeRawBytes(byteArray) {
-    var payload = new Uint8Array(byteArray);
-    var hexReadable = bytesToHex(byteArray);
+  /* ---------------- SAFE BLE WRITE HANDLER ---------------- */
+  function isPrimaryUartChar(uuid) {
+    var u = (uuid || "").toLowerCase();
+    return (
+      u.indexOf("ffe1") !== -1 ||
+      u.indexOf("fff1") !== -1 ||
+      u.indexOf("fff2") !== -1 ||
+      u.indexOf("6e400002") !== -1
+    );
+  }
 
-    if (writeChars.length === 0) {
-      logMsg("TX preview (not connected, " + payload.length + "B): " + hexReadable);
+  function writeRawBytes(byteArray, forceBypass) {
+    if (!state.txArmed && !forceBypass) {
+      logMsg("TX blocked (Safe Sync ON). Enable 'TX Write: ARMED' in Settings to send writes.");
       return;
     }
 
-    // Write in 20-byte BLE MTU chunks if payload > 20 bytes
-    var chunkSize = 20;
-    for (var j = 0; j < writeChars.length; j++) {
-      (function (ch) {
-        var offset = 0;
-        function sendNextChunk() {
-          if (offset >= payload.length) return;
-          var slice = payload.slice(offset, offset + chunkSize);
-          offset += chunkSize;
-          if (ch.properties.writeWithoutResponse) {
-            ch.writeValueWithoutResponse(slice)
-              .then(sendNextChunk)
-              .catch(function (e) { logMsg("TX chunk err: " + e.message); });
-          } else {
-            ch.writeValue(slice)
-              .then(sendNextChunk)
-              .catch(function (e) { logMsg("TX chunk err: " + e.message); });
-          }
-        }
-        sendNextChunk();
-      })(writeChars[j]);
+    var targets = [];
+    for (var i = 0; i < writeChars.length; i++) {
+      if (!state.onlyPrimaryUart || isPrimaryUartChar(writeChars[i].uuid)) {
+        targets.push(writeChars[i]);
+      }
     }
-    logMsg("TX (" + payload.length + "B): " + hexReadable);
+
+    if (targets.length === 0) {
+      logMsg("No matching UART write characteristic found.");
+      return;
+    }
+
+    var payload = new Uint8Array(byteArray);
+    var hexReadable = bytesToHex(byteArray);
+
+    // Send only to the first matched UART TX characteristic in 20-byte paced chunks
+    var ch = targets[0];
+    var chunkSize = 20;
+    var offset = 0;
+
+    function sendNextChunk() {
+      if (offset >= payload.length) return;
+      var slice = payload.slice(offset, offset + chunkSize);
+      offset += chunkSize;
+      var writePromise = ch.properties.writeWithoutResponse
+        ? ch.writeValueWithoutResponse(slice)
+        : ch.writeValue(slice);
+
+      writePromise
+        .then(function () {
+          if (offset < payload.length) {
+            setTimeout(sendNextChunk, 35);
+          }
+        })
+        .catch(function (e) {
+          logMsg("TX err on " + ch.uuid.slice(4, 8) + ": " + e.message);
+        });
+    }
+
+    sendNextChunk();
+    logMsg("TX -> " + ch.uuid.slice(4, 8).toUpperCase() + " (" + payload.length + "B): " + hexReadable);
   }
 
   function sendControlState(targetMode, targetWheelie) {
+    if (!state.txArmed) {
+      logMsg("HUD updated locally (TX Write OFF so BLE stays connected).");
+      return;
+    }
     var mode = (targetMode >= 1 && targetMode <= 5) ? targetMode : (state.rideMode || 3);
     var wheelie = !!targetWheelie;
 
     if (state.useFull61Tx) {
-      // Clone last live 61B frame (or default template), patch Byte 6, Byte 7, Byte 46, and Byte 56 checksum
       var frame = (lastFrameBytes && lastFrameBytes.length === 61)
         ? lastFrameBytes.slice(0)
         : DEFAULT_TEMPLATE.slice(0);
-
-      // Byte 3 command/direction flag: 0x02 (host write) or keep controller format with patched flags
       frame[6] = wheelie ? (frame[6] | 0x20) : (frame[6] & ~0x20);
       frame[7] = wheelie ? 0x5A : 0x3C;
       frame[46] = mode & 0xFF;
       frame[56] = calcChecksum56(frame);
-      writeRawBytes(frame);
+      writeRawBytes(frame, false);
     } else {
-      // Compact command frame format
       var b6 = wheelie ? 0x60 : 0x40;
       var b7 = wheelie ? 0x5A : 0x3C;
       var shortFrame = [0xFF, 0xFF, 0xFF, 0x01, 0x14, 0x11, b6, b7, mode & 0xFF, 0xAA, 0xBB, 0xCC, 0xDD];
-      writeRawBytes(shortFrame);
+      writeRawBytes(shortFrame, false);
     }
   }
 
@@ -385,57 +413,31 @@
     for (var i = 0; i < clean.length; i += 2) {
       bytes.push(parseInt(clean.substr(i, 2), 16));
     }
-    writeRawBytes(bytes);
+    writeRawBytes(bytes, true);
   }
 
-  /* ---------------- BLUEFY WEB BLUETOOTH ---------------- */
-  function setBleUi(connected, label) {
-    state.connected = connected;
+  /* ---------------- BLUEFY WEB BLUETOOTH + AUTO-RECONNECT ---------------- */
+  function setBleUi(status, label) {
     var dot = byId("bleDot");
     var txt = byId("bleText");
-    if (connected) {
+    dot.className = "dot";
+    if (status === "connected") {
+      state.connected = true;
       dot.classList.add("connected");
       txt.textContent = label || "VTB-FOC Live";
+    } else if (status === "reconnecting") {
+      state.connected = false;
+      dot.classList.add("reconnecting");
+      txt.textContent = label || "Reconnecting...";
     } else {
-      dot.classList.remove("connected");
+      state.connected = false;
       txt.textContent = label || "Connect VTB-FOC";
     }
   }
 
-  function connectVtb() {
-    if (!navigator.bluetooth) {
-      alert("Web Bluetooth not detected. Open this page in the Bluefy browser on iPhone.");
-      logMsg("navigator.bluetooth unavailable.");
-      return;
-    }
-
-    setBleUi(false, "Scanning...");
-    logMsg("Requesting VTB-FOC BLE device...");
-
-    navigator.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: [
-        "0000ffe0-0000-1000-8000-00805f9b34fb",
-        "0000fff0-0000-1000-8000-00805f9b34fb",
-        "0000ae00-0000-1000-8000-00805f9b34fb",
-        "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
-      ]
-    })
-    .then(function (device) {
-      bleDevice = device;
-      logMsg("Selected: " + (device.name || "Unknown VTB"));
-      device.addEventListener("gattserverdisconnected", function () {
-        setBleUi(false, "Disconnected");
-        logMsg("GATT server disconnected.");
-      });
-      return device.gatt.connect();
-    })
-    .then(function (server) {
-      bleServer = server;
-      logMsg("Connected to GATT. Discovering services...");
-      return server.getPrimaryServices();
-    })
-    .then(function (services) {
+  function hookGattServer(server) {
+    bleServer = server;
+    return server.getPrimaryServices().then(function (services) {
       notifyChars = [];
       writeChars = [];
       var promises = [];
@@ -445,6 +447,14 @@
           var p = svc.getCharacteristics().then(function (chars) {
             for (var j = 0; j < chars.length; j++) {
               var c = chars[j];
+              var flags = [];
+              if (c.properties.read) flags.push("R");
+              if (c.properties.write) flags.push("W");
+              if (c.properties.writeWithoutResponse) flags.push("WNR");
+              if (c.properties.notify) flags.push("N");
+              if (c.properties.indicate) flags.push("I");
+              logMsg("Char " + c.uuid.slice(4, 8).toUpperCase() + " [" + flags.join(",") + "]");
+
               if (c.properties.notify || c.properties.indicate) {
                 notifyChars.push(c);
                 c.startNotifications().then(function (startedChar) {
@@ -469,13 +479,62 @@
         })(services[i]);
       }
       return Promise.all(promises);
+    }).then(function () {
+      var devName = (bleDevice && bleDevice.name) ? bleDevice.name : "VTB-FOC Live";
+      setBleUi("connected", devName);
+      logMsg("Live! Hooked " + notifyChars.length + " notify, " + writeChars.length + " write char(s).");
+    });
+  }
+
+  function attemptReconnect() {
+    if (!bleDevice || manualDisconnect) return;
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    setBleUi("reconnecting", "Reconnecting...");
+    logMsg("Auto-reconnecting to " + (bleDevice.name || "VTB-FOC") + "...");
+
+    bleDevice.gatt.connect()
+      .then(hookGattServer)
+      .catch(function (err) {
+        logMsg("Reconnect retry in 2s: " + err.message);
+        reconnectTimer = setTimeout(attemptReconnect, 2000);
+      });
+  }
+
+  function connectVtb() {
+    if (!navigator.bluetooth) {
+      alert("Web Bluetooth not detected. Open this page in the Bluefy browser on iPhone.");
+      logMsg("navigator.bluetooth unavailable.");
+      return;
+    }
+
+    manualDisconnect = false;
+    setBleUi("disconnected", "Scanning...");
+    logMsg("Requesting VTB-FOC BLE device...");
+
+    navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [
+        "0000ffe0-0000-1000-8000-00805f9b34fb",
+        "0000fff0-0000-1000-8000-00805f9b34fb",
+        "0000ae00-0000-1000-8000-00805f9b34fb",
+        "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+      ]
     })
-    .then(function () {
-      setBleUi(true, (bleDevice && bleDevice.name) ? bleDevice.name : "VTB-FOC Live");
-      logMsg("Hooked " + notifyChars.length + " notify, " + writeChars.length + " write char(s).");
+    .then(function (device) {
+      bleDevice = device;
+      logMsg("Selected: " + (device.name || "Unknown VTB"));
+      device.addEventListener("gattserverdisconnected", function () {
+        setBleUi("disconnected", "Disconnected");
+        logMsg("GATT disconnected (likely rejected TX write or out of range).");
+        if (!manualDisconnect) {
+          reconnectTimer = setTimeout(attemptReconnect, 1000);
+        }
+      });
+      return device.gatt.connect();
     })
+    .then(hookGattServer)
     .catch(function (err) {
-      setBleUi(false, "Connect VTB-FOC");
+      setBleUi("disconnected", "Connect VTB-FOC");
       logMsg("BLE Error: " + err.message);
     });
   }
@@ -484,7 +543,6 @@
   function bindEvents() {
     byId("btnConnect").addEventListener("click", connectVtb);
 
-    // Top HUD Wheelie pill acts as a live two-way toggle button
     byId("wheelieBadge").addEventListener("click", function () {
       state.wheelieOn = !state.wheelieOn;
       updateHudUi();
@@ -538,12 +596,32 @@
       byId("settingsModal").classList.remove("open");
     });
 
+    byId("btnTxArmToggle").addEventListener("click", function () {
+      state.txArmed = !state.txArmed;
+      var btn = byId("btnTxArmToggle");
+      if (state.txArmed) {
+        btn.textContent = "TX Write: ARMED (Live)";
+        btn.className = "action-btn danger";
+        logMsg("TX Write ARMED. Tapping mode buttons will write to UART characteristic.");
+      } else {
+        btn.textContent = "TX Write: OFF (Safe Sync)";
+        btn.className = "action-btn";
+        logMsg("TX Write set to OFF (Safe Sync).");
+      }
+    });
+
+    byId("btnTargetCharToggle").addEventListener("click", function () {
+      state.onlyPrimaryUart = !state.onlyPrimaryUart;
+      byId("btnTargetCharToggle").textContent = state.onlyPrimaryUart
+        ? "Target: FFE1/FFF1 Only"
+        : "Target: All Write Chars";
+    });
+
     byId("btnTxProtocolToggle").addEventListener("click", function () {
       state.useFull61Tx = !state.useFull61Tx;
       byId("btnTxProtocolToggle").textContent = state.useFull61Tx
-        ? "TX Format: Full 61B + Checksum"
-        : "TX Format: Short Frame";
-      logMsg("Switched TX format to " + (state.useFull61Tx ? "Full 61B + Checksum" : "Short Frame"));
+        ? "Format: Full 61B + Checksum"
+        : "Format: Short Frame";
     });
 
     byId("btnZeroPitch").addEventListener("click", function () {
@@ -589,12 +667,6 @@
       }
     });
 
-    byId("btnLoadLastToTx").addEventListener("click", function () {
-      var hexToLoad = lastFrameHex || bytesToHex(DEFAULT_TEMPLATE);
-      byId("txHexInput").value = hexToLoad;
-      logMsg("Loaded 61B frame into TX box.");
-    });
-
     var modeBtns = document.querySelectorAll(".mode-btn");
     for (var i = 0; i < modeBtns.length; i++) {
       (function (btn) {
@@ -612,6 +684,6 @@
     initMap();
     initGps();
     bindEvents();
-    logMsg("VTB Pegasus HUD " + APP_VERSION + " initialized.");
+    logMsg("VTB Pegasus HUD " + APP_VERSION + " initialized (Safe Sync + Auto-Reconnect).");
   });
 })();
