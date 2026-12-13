@@ -3,349 +3,407 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Surron VTB Pegasus 96V • v24</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>VTB Pegasus Dashboard v25</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
-      width: 100%; height: 100%; overflow: hidden;
-      background: #05080f; color: #f8fafc;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #06090f; color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
     }
     .hidden { display: none !important; }
 
-    #stage { position: fixed; inset: 0; width: 100vw; height: 100vh; background: #05080f; overflow: hidden; }
-    #camFeed { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; background: #000; }
+    /* Camera & Map Fullscreen Stages */
+    #camStage, #mapStage {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      background: #06090f; z-index: 1;
+    }
+    #mapStage { z-index: 2; }
+    #camFeed {
+      width: 100%; height: 100%; object-fit: cover; background: #000;
+    }
     #camFeed.mirrored { transform: scaleX(-1); }
-
-    #guidesOverlay {
-      position: absolute; inset: 0; z-index: 2; pointer-events: none;
-      background-image:
-        linear-gradient(to right, rgba(0,229,255,0.16) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(0,229,255,0.16) 1px, transparent 1px);
-      background-size: 33.33% 33.33%;
-    }
-
-    /* Full-Screen Map Stage */
-    #mapStage {
-      position: absolute; inset: 0; z-index: 3; background: #070b12;
-      width: 100%; height: 100%;
-    }
     #routeCanvas {
       display: block; width: 100%; height: 100%; touch-action: none;
     }
-    .map-controls {
-      position: absolute; right: 14px; top: 52%; transform: translateY(-50%);
-      z-index: 6; display: flex; flex-direction: column; gap: 8px;
+
+    /* Backing Guides Overlay */
+    #guidesOverlay {
+      position: fixed; inset: 0; pointer-events: none; z-index: 3;
+    }
+    .guide-line-l, .guide-line-r {
+      position: absolute; bottom: 0; width: 4px; height: 48%;
+      background: linear-gradient(to top, rgba(239,68,68,0.85), rgba(245,158,11,0.6), rgba(16,185,129,0.2));
+    }
+    .guide-line-l { left: 22%; transform: rotate(14deg); transform-origin: bottom; }
+    .guide-line-r { right: 22%; transform: rotate(-14deg); transform-origin: bottom; }
+
+    /* Center Camera Enable Box */
+    #centerCamBox {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      z-index: 8; text-align: center;
+      background: rgba(15, 23, 42, 0.86); backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 18px; padding: 18px 22px; width: min(86vw, 320px);
+    }
+    .primary-btn {
+      background: linear-gradient(135deg, #00e5ff, #0284c7);
+      color: #041019; font-weight: 800; font-size: 14px; letter-spacing: 0.5px;
+      border: none; border-radius: 12px; padding: 12px 18px; width: 100%;
+      cursor: pointer; text-transform: uppercase;
+    }
+    .sub-msg { font-size: 12px; color: #94a3b8; margin-top: 8px; }
+
+    /* Top HUD Bar (Responsive Portrait Wrap) */
+    .hud-top {
+      position: fixed; top: max(10px, env(safe-area-inset-top));
+      left: 10px; right: 10px; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; pointer-events: none;
+    }
+    .hud-group {
+      display: flex; align-items: center; gap: 6px; pointer-events: auto;
+    }
+    .hud-btn {
+      background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px; height: 42px; padding: 0 12px;
+      font-weight: 800; font-size: 13px; letter-spacing: 0.4px;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    .hud-btn.icon-sq { width: 42px; padding: 0; font-size: 16px; }
+    .hud-btn.turn-active {
+      background: rgba(245, 158, 11, 0.92); color: #090d16;
+      border-color: #fbbf24; box-shadow: 0 0 14px rgba(245, 158, 11, 0.6);
+    }
+    .hud-btn.hibeam-active {
+      background: rgba(59, 130, 246, 0.92); color: #fff;
+      border-color: #93c5fd; box-shadow: 0 0 14px rgba(59, 130, 246, 0.65);
+    }
+    .hud-btn.map-active {
+      background: #00e5ff; color: #041019; border-color: #67e8f9;
+    }
+
+    /* Status Pill */
+    .status-pill {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.84); backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 999px; padding: 7px 14px;
+      display: flex; align-items: center; justify-content: center;
+      gap: 8px; font-size: 12px; font-weight: 700; white-space: nowrap;
+    }
+    .ble-dot {
+      width: 9px; height: 9px; border-radius: 50%; background: #ef4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.7); flex-shrink: 0;
+    }
+    .ble-dot.connected {
+      background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
+    }
+    .pill-sep { color: #475569; }
+    .pill-mode { color: #38bdf8; cursor: pointer; }
+    .pill-regen { color: #34d399; cursor: pointer; }
+    .pill-gps { color: #cbd5e1; }
+
+    @media (max-width: 680px) {
+      .hud-top { flex-wrap: wrap; }
+      .hud-left { order: 1; }
+      .hud-right { order: 2; }
+      .status-pill {
+        order: 3; width: 100%; border-radius: 12px; padding: 6px 10px;
+        font-size: 11px; gap: 6px; overflow-x: auto;
+      }
+    }
+
+    /* Map Side Controls */
+    #mapControls {
+      position: fixed; right: 12px; top: 50%; transform: translateY(-50%);
+      z-index: 10; display: flex; flex-direction: column; gap: 8px;
     }
     .map-ctrl-btn {
-      width: 44px; height: 40px; border-radius: 10px;
-      border: 1px solid rgba(255,255,255,0.2);
-      background: rgba(10,15,26,0.86); color: #f8fafc;
-      font-size: 13px; font-weight: 800; cursor: pointer;
-    }
-    .map-ctrl-btn:active { background: #00e5ff; color: #05080f; }
-
-    /* Top HUD Bar */
-    .hud-top {
-      position: absolute; top: 0; left: 0; right: 0; z-index: 10;
-      padding: max(10px, env(safe-area-inset-top)) 14px 8px 14px;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      flex-wrap: wrap;
-      background: linear-gradient(to bottom, rgba(5,8,15,0.88), rgba(5,8,15,0));
-      pointer-events: none;
-    }
-    .hud-top > * { pointer-events: auto; }
-    .signal-group { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-    .hud-btn {
-      height: 40px; padding: 0 13px; border-radius: 10px;
-      border: 1px solid rgba(255,255,255,0.18);
-      background: rgba(12,18,30,0.82); color: #e2e8f0;
-      font-size: 13px; font-weight: 800; letter-spacing: 0.4px; cursor: pointer;
-      white-space: nowrap; flex-shrink: 0;
-    }
-    .hud-btn.turn-active { background: #10b981; color: #05080f; border-color: #34d399; box-shadow: 0 0 14px rgba(16,185,129,0.6); }
-    .hud-btn.hibeam-active { background: #3b82f6; color: #fff; border-color: #60a5fa; box-shadow: 0 0 14px rgba(59,130,246,0.65); }
-    .hud-btn.map-active { background: #00e5ff; color: #05080f; border-color: #67e8f9; }
-
-    .status-strip {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
-      background: rgba(10,15,26,0.84); border: 1px solid rgba(255,255,255,0.14);
-      padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
-      white-space: nowrap;
-    }
-    .ble-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; display: inline-block; flex-shrink: 0; }
-    .ble-dot.connected { background: #10b981; box-shadow: 0 0 8px #10b981; }
-    .pill-btn { cursor: pointer; color: #00e5ff; }
-
-    /* Portrait Phone Layout Fix (keeps top buttons on Row 1 and status pill horizontal on Row 2) */
-    @media (max-width: 680px) {
-      .hud-top { padding: max(8px, env(safe-area-inset-top)) 10px 6px 10px; gap: 6px; }
-      .signal-group { gap: 6px; }
-      .hud-btn { height: 38px; padding: 0 10px; font-size: 12px; }
-      .status-strip {
-        order: 3;
-        width: 100%;
-        padding: 6px 10px;
-        font-size: 11px;
-        gap: 6px;
-        white-space: normal;
-      }
-      .hud-bottom { padding: 8px 12px max(10px, env(safe-area-inset-bottom)) 12px; }
-      .hud-card { min-width: 96px; padding: 8px 10px; }
-      .hud-val { font-size: 22px; }
-      #speedVal { font-size: 54px; }
+      width: 44px; height: 44px; border-radius: 12px;
+      background: rgba(15, 23, 42, 0.86); backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #f8fafc; font-weight: 800; font-size: 13px;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
     }
 
-    /* Center Start Camera Prompt */
-    #centerCamBox {
-      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      z-index: 5; text-align: center;
-      background: rgba(10,15,26,0.86); border: 1px solid rgba(255,255,255,0.16);
-      padding: 18px 24px; border-radius: 16px;
-    }
-    .primary-cta {
-      background: #00e5ff; color: #05080f; border: none;
-      padding: 12px 22px; border-radius: 10px; font-size: 15px; font-weight: 900;
-      letter-spacing: 0.5px; cursor: pointer;
-    }
-    #camMsg { margin-top: 8px; font-size: 12px; color: #94a3b8; }
-
-    /* Bottom HUD Cluster */
+    /* Bottom Telemetry & Speed HUD */
     .hud-bottom {
-      position: absolute; bottom: 0; left: 0; right: 0; z-index: 10;
-      padding: 10px 18px max(12px, env(safe-area-inset-bottom)) 18px;
-      display: flex; align-items: flex-end; justify-content: space-between;
-      background: linear-gradient(to top, rgba(5,8,15,0.92), rgba(5,8,15,0));
-      pointer-events: none;
+      position: fixed; bottom: max(12px, env(safe-area-inset-bottom));
+      left: 10px; right: 10px; z-index: 10;
+      display: grid; grid-template-columns: 1fr auto 1fr;
+      align-items: end; gap: 10px; pointer-events: none;
     }
-    .hud-bottom > * { pointer-events: auto; }
     .hud-card {
-      background: rgba(10,15,26,0.82); border: 1px solid rgba(255,255,255,0.15);
-      border-radius: 14px; padding: 10px 14px; min-width: 112px;
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 16px; padding: 10px 12px;
     }
-    .hud-lbl { font-size: 10px; font-weight: 800; color: #94a3b8; letter-spacing: 1px; }
-    .hud-val { font-size: 26px; font-weight: 900; line-height: 1.1; margin-top: 2px; }
-    .hud-sub { font-size: 11px; font-weight: 700; color: #00e5ff; margin-top: 2px; }
-    .batt-bar { width: 100%; height: 5px; background: rgba(255,255,255,0.14); border-radius: 99px; margin-top: 6px; overflow: hidden; }
+    .card-lbl { font-size: 10px; font-weight: 800; letter-spacing: 0.8px; color: #94a3b8; }
+    .batt-row { display: flex; align-items: baseline; justify-content: space-between; margin-top: 2px; }
+    .batt-pct { font-size: 22px; font-weight: 900; color: #f8fafc; }
+    .batt-sub { font-size: 11px; font-weight: 700; color: #38bdf8; }
+    .batt-bar {
+      width: 100%; height: 6px; background: rgba(30, 41, 59, 0.9);
+      border-radius: 999px; overflow: hidden; margin-top: 6px;
+    }
     #battBarFill { height: 100%; width: 0%; background: #10b981; transition: width 0.25s; }
 
-    .speed-center { text-align: center; cursor: pointer; padding: 4px 12px; }
-    #speedVal { font-size: 64px; font-weight: 900; line-height: 0.95; letter-spacing: -2px; text-shadow: 0 4px 20px rgba(0,0,0,0.8); }
-    #speedUnitLbl { font-size: 13px; font-weight: 800; color: #00e5ff; letter-spacing: 2px; margin-top: 2px; }
+    .speed-box {
+      pointer-events: auto; text-align: center; padding: 4px 12px; cursor: pointer;
+      text-shadow: 0 4px 18px rgba(0, 0, 0, 0.85);
+    }
+    #speedVal { font-size: 64px; font-weight: 900; line-height: 0.92; letter-spacing: -2px; }
+    #speedUnitLbl { font-size: 12px; font-weight: 800; color: #00e5ff; letter-spacing: 1.5px; margin-top: 4px; }
+
+    .trip-box { text-align: right; cursor: pointer; }
+    #tripVal { font-size: 24px; font-weight: 900; margin-top: 2px; }
+    #tripUnitLbl { font-size: 11px; font-weight: 800; color: #38bdf8; }
+
+    .mini-tel {
+      grid-column: 1 / -1; pointer-events: auto;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+      background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px; padding: 6px 8px; text-align: center;
+    }
+    .tel-item span { display: block; font-size: 9px; color: #94a3b8; font-weight: 700; }
+    .tel-item strong { font-size: 12px; font-weight: 800; color: #f1f5f9; }
 
     /* Settings Drawer */
     #drawerBackdrop {
       position: fixed; inset: 0; z-index: 30;
-      background: rgba(3,6,12,0.78);
+      background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(6px);
       display: flex; justify-content: flex-end;
     }
     .drawer-panel {
-      width: min(440px, 94vw); height: 100%; background: #0b1120;
-      border-left: 1px solid rgba(255,255,255,0.16);
-      display: flex; flex-direction: column; overflow: hidden;
+      width: min(92vw, 390px); height: 100%;
+      background: #0b1120; border-left: 1px solid rgba(148, 163, 184, 0.22);
+      padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+      overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
     }
     .drawer-hdr {
-      padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.12);
       display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16); padding-bottom: 10px;
     }
-    .drawer-title { font-size: 15px; font-weight: 900; color: #00e5ff; }
-    .done-btn {
-      background: #00e5ff; color: #05080f; border: none;
-      padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 900; cursor: pointer;
+    .drawer-hdr h2 { margin: 0; font-size: 16px; letter-spacing: 0.5px; }
+    .sec-box {
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 14px; padding: 12px;
     }
-    .drawer-body { padding: 14px 16px 28px 16px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 14px; }
-    .sec-box { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; padding: 12px; }
-    .sec-hdr { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; color: #cbd5e1; margin-bottom: 8px; }
+    .sec-title {
+      font-size: 11px; font-weight: 800; color: #38bdf8;
+      text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px;
+      display: flex; justify-content: space-between;
+    }
     .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
     .opt-btn {
-      flex: 1; min-width: 58px; padding: 9px 6px; border-radius: 8px;
-      border: 1px solid rgba(255,255,255,0.16); background: rgba(15,23,42,0.9);
-      color: #e2e8f0; font-size: 12px; font-weight: 800; cursor: pointer; text-align: center;
+      flex: 1; min-width: 54px; padding: 9px 8px; border-radius: 10px;
+      background: #1e293b; color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.2);
+      font-size: 12px; font-weight: 800; cursor: pointer; text-align: center;
     }
-    .opt-btn.active { background: #00e5ff; color: #05080f; border-color: #67e8f9; }
-    .tel-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-    .tel-item { background: rgba(5,8,15,0.65); padding: 8px 6px; border-radius: 8px; text-align: center; }
-    .tel-k { font-size: 10px; color: #94a3b8; font-weight: 700; }
-    .tel-v { font-size: 14px; font-weight: 900; color: #f8fafc; margin-top: 2px; }
-    .gear-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
-    .gear-inp {
-      width: 100%; margin-top: 4px; padding: 8px; border-radius: 8px;
-      border: 1px solid rgba(255,255,255,0.2); background: #05080f;
-      color: #fff; font-size: 14px; font-weight: 800; text-align: center;
+    .opt-btn.active {
+      background: #00e5ff; color: #041019; border-color: #67e8f9;
     }
-    #diagLog { font-size: 11px; color: #38bdf8; font-weight: 700; margin-top: 6px; }
+    .ble-log-box {
+      margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+      background: rgba(2, 6, 23, 0.75); border: 1px solid rgba(56, 189, 248, 0.22);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; color: #67e8f9; word-break: break-word; line-height: 1.35;
+    }
+    .gear-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .gear-grid label { font-size: 10px; color: #94a3b8; display: block; margin-bottom: 4px; }
+    .gear-grid input {
+      width: 100%; background: #0f172a; color: #fff;
+      border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 8px;
+      padding: 8px; font-size: 13px; font-weight: 700;
+    }
   </style>
 </head>
 <body>
-  <div id="stage">
+  <!-- Camera Stage -->
+  <div id="camStage">
     <video id="camFeed" autoplay playsinline webkit-playsinline muted></video>
-    <div id="guidesOverlay" class="hidden"></div>
+  </div>
 
-    <!-- Full-Screen GPS Route Map Stage -->
-    <div id="mapStage" class="hidden">
-      <canvas id="routeCanvas"></canvas>
-      <div class="map-controls">
-        <button class="map-ctrl-btn" onclick="mapZoom(1)">+</button>
-        <button class="map-ctrl-btn" onclick="mapZoom(-1)">−</button>
-        <button class="map-ctrl-btn" onclick="recenterMap()">◎</button>
-        <button class="map-ctrl-btn" onclick="toggleMapStyle()">LYR</button>
-        <button class="map-ctrl-btn" onclick="clearRoute()">CLR</button>
-      </div>
+  <!-- Map Stage -->
+  <div id="mapStage" class="hidden">
+    <canvas id="routeCanvas"></canvas>
+    <div id="mapControls">
+      <button class="map-ctrl-btn" onclick="mapZoom(1)">+</button>
+      <button class="map-ctrl-btn" onclick="mapZoom(-1)">-</button>
+      <button class="map-ctrl-btn" onclick="recenterMap()">◎</button>
+      <button class="map-ctrl-btn" onclick="toggleMapStyle()">LYR</button>
+      <button class="map-ctrl-btn" onclick="clearRoute()">CLR</button>
+    </div>
+  </div>
+
+  <!-- Backing Guides -->
+  <div id="guidesOverlay" class="hidden">
+    <div class="guide-line-l"></div>
+    <div class="guide-line-r"></div>
+  </div>
+
+  <!-- Center Camera Prompt -->
+  <div id="centerCamBox">
+    <button class="primary-btn" onclick="startCamera()">ENABLE REAR CAMERA</button>
+    <div id="camMsg" class="sub-msg">v25 Ready • Tap to start camera</div>
+  </div>
+
+  <!-- Top HUD -->
+  <div class="hud-top">
+    <div class="hud-group hud-left">
+      <button id="leftTurnBtn" class="hud-btn icon-sq" onclick="toggleTurn('left')">◀</button>
+      <button id="hiBeamBtn" class="hud-btn" onclick="toggleHiBeam()">HI-BEAM</button>
+      <button id="rightTurnBtn" class="hud-btn icon-sq" onclick="toggleTurn('right')">▶</button>
     </div>
 
-    <!-- Top HUD -->
-    <div class="hud-top">
-      <div class="signal-group">
-        <button id="leftTurnBtn" class="hud-btn" onclick="toggleTurn('left')">◀</button>
-        <button id="hiBeamBtn" class="hud-btn" onclick="toggleHiBeam()">HI-BEAM</button>
-        <button id="rightTurnBtn" class="hud-btn" onclick="toggleTurn('right')">▶</button>
-      </div>
-
-      <div class="status-strip">
-        <span id="bleDot" class="ble-dot"></span>
-        <span id="bleStatusTxt">VTB-FOC</span>
-        <span>•</span>
-        <span id="hudModePill" class="pill-btn" onclick="cycleMode()">BOOST • 76kW / 800A</span>
-        <span>•</span>
-        <span id="hudRegenPill" class="pill-btn" onclick="cycleRegen()">REG 1</span>
-        <span>•</span>
-        <span id="gpsPtsTxt">ROUTE 0 PTS</span>
-      </div>
-
-      <div class="signal-group">
-        <button id="mapToggleBtn" class="hud-btn" onclick="toggleMapView()">MAP</button>
-        <button class="hud-btn" onclick="openDrawer()">⚙</button>
-      </div>
+    <div class="status-pill">
+      <span id="bleDot" class="ble-dot"></span>
+      <span id="bleStatusTxt" onclick="openDrawer()" style="cursor:pointer;">VTB-FOC</span>
+      <span class="pill-sep">•</span>
+      <span id="hudModePill" class="pill-mode" onclick="cycleMode()">BOOST • 76kW / 800A</span>
+      <span class="pill-sep">•</span>
+      <span id="hudRegenPill" class="pill-regen" onclick="cycleRegen()">REG 1</span>
+      <span class="pill-sep">•</span>
+      <span id="gpsPtsTxt" class="pill-gps">ROUTE 0 PTS</span>
     </div>
 
-    <!-- Center Start Camera Box -->
-    <div id="centerCamBox">
-      <button class="primary-cta" onclick="startCamera()">START CAMERA</button>
-      <div id="camMsg">v24 • Loading JS...</div>
+    <div class="hud-group hud-right">
+      <button id="mapToggleBtn" class="hud-btn" onclick="toggleMapView()">MAP</button>
+      <button class="hud-btn icon-sq" onclick="openDrawer()">⚙</button>
+    </div>
+  </div>
+
+  <!-- Bottom HUD -->
+  <div class="hud-bottom">
+    <div class="hud-card">
+      <div class="card-lbl">BATTERY</div>
+      <div class="batt-row">
+        <span id="battPctVal" class="batt-pct">--%</span>
+        <span id="battVoltSub" class="batt-sub">96V 26S</span>
+      </div>
+      <div class="batt-bar"><div id="battBarFill"></div></div>
     </div>
 
-    <!-- Bottom HUD -->
-    <div class="hud-bottom">
-      <div class="hud-card">
-        <div class="hud-lbl">BATTERY</div>
-        <div id="battPctVal" class="hud-val">--%</div>
-        <div id="battVoltSub" class="hud-sub">96V 26S</div>
-        <div class="batt-bar"><div id="battBarFill"></div></div>
-      </div>
+    <div class="speed-box" onclick="toggleSpeedUnit()">
+      <div id="speedVal">0</div>
+      <div id="speedUnitLbl">MPH</div>
+    </div>
 
-      <div class="speed-center" onclick="toggleSpeedUnit()">
-        <div id="speedVal">0</div>
-        <div id="speedUnitLbl">MPH</div>
-      </div>
+    <div class="hud-card trip-box" onclick="resetTrip()">
+      <div class="card-lbl">TRIP</div>
+      <div id="tripVal">0.0</div>
+      <div id="tripUnitLbl">MI</div>
+    </div>
 
-      <div class="hud-card" style="text-align:right;" onclick="resetTrip()">
-        <div class="hud-lbl">TRIP</div>
-        <div id="tripVal" class="hud-val">0.0</div>
-        <div id="tripUnitLbl" class="hud-sub">MI</div>
-      </div>
+    <div class="mini-tel">
+      <div class="tel-item"><span>POWER</span><strong id="telKw">0.0 kW</strong></div>
+      <div class="tel-item"><span>PHASE</span><strong id="telPhase">0 A</strong></div>
+      <div class="tel-item"><span>CTRL</span><strong id="telCtrlTemp">94°F</strong></div>
+      <div class="tel-item"><span>MOTOR</span><strong id="telMotTemp">112°F</strong></div>
     </div>
   </div>
 
   <!-- Settings Drawer -->
-  <div id="drawerBackdrop" class="hidden" onclick="if(event.target===this) closeDrawer()">
+  <div id="drawerBackdrop" class="hidden" onclick="if(event.target===this)closeDrawer()">
     <div class="drawer-panel">
       <div class="drawer-hdr">
-        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600 (v24)</div>
-        <button class="done-btn" onclick="closeDrawer()">DONE</button>
+        <h2>VTB PEGASUS SETTINGS</h2>
+        <button class="hud-btn" onclick="closeDrawer()">DONE</button>
       </div>
-      <div class="drawer-body">
-        <div class="sec-box">
-          <div class="btn-row">
-            <button id="connectBtn" class="opt-btn active" onclick="connectVTB()">Connect VTB-FOC BLE</button>
-            <button id="demoBtn" class="opt-btn" onclick="toggleDemo()">Demo Sim: OFF</button>
-          </div>
-          <div id="diagLog">v24 Ready</div>
-        </div>
 
-        <div class="sec-box">
-          <div class="sec-hdr">
-            <span>Route Tracking & Map</span>
-            <span id="routeStatsLbl" style="color:#00e5ff;">0 pts • Top 0 MPH</span>
-          </div>
-          <div class="btn-row">
-            <button id="drawerMapBtn" class="opt-btn active" onclick="toggleMapView(); closeDrawer();">OPEN MAP</button>
-            <button id="simRouteBtn" class="opt-btn" onclick="toggleSimRoute()">SIM ROUTE</button>
-            <button class="opt-btn" onclick="exportGPX()">SAVE GPX</button>
-            <button class="opt-btn" onclick="clearRoute()">CLEAR</button>
-          </div>
-        </div>
+      <!-- Bluetooth Section -->
+      <div class="sec-box">
+        <div class="sec-title"><span>VTB-FOC Bluetooth</span><span id="bleConnBadge">DISCONNECTED</span></div>
+        <button id="connectBtn" class="primary-btn" onclick="connectVTB()">CONNECT VTB-FOC BLE</button>
+        <div id="bleLog" class="ble-log-box">v25 BLE Ready • Tap Connect above</div>
+      </div>
 
-        <div class="sec-box">
-          <div class="sec-hdr">
-            <span>VTB Ride Mode (5 Modes)</span>
-            <span id="modeSpecLbl" style="color:#00e5ff;">76.0 kW / 800A Phase</span>
-          </div>
-          <div class="btn-row">
-            <button id="mBtn0" class="opt-btn" onclick="setMode(0, true)">EASYGO</button>
-            <button id="mBtn1" class="opt-btn" onclick="setMode(1, true)">ECO</button>
-            <button id="mBtn2" class="opt-btn" onclick="setMode(2, true)">SPORT</button>
-            <button id="mBtn3" class="opt-btn" onclick="setMode(3, true)">RACE</button>
-            <button id="mBtn4" class="opt-btn active" onclick="setMode(4, true)">BOOST</button>
-          </div>
+      <!-- Ride Mode -->
+      <div class="sec-box">
+        <div class="sec-title"><span>Ride Mode</span><span id="modeSpecLbl">76.0 kW / 800A Phase</span></div>
+        <div class="btn-row">
+          <button id="mBtn0" class="opt-btn" onclick="setMode(0,true)">EASY</button>
+          <button id="mBtn1" class="opt-btn" onclick="setMode(1,true)">ECO</button>
+          <button id="mBtn2" class="opt-btn" onclick="setMode(2,true)">SPORT</button>
+          <button id="mBtn3" class="opt-btn" onclick="setMode(3,true)">RACE</button>
+          <button id="mBtn4" class="opt-btn active" onclick="setMode(4,true)">BOOST</button>
         </div>
+      </div>
 
-        <div class="sec-box">
-          <div class="sec-hdr">
-            <span>Regenerative Braking</span>
-            <span id="regenDescLbl" style="color:#00e5ff;">REG 1 • Light</span>
-          </div>
-          <div class="btn-row">
-            <button id="rBtn0" class="opt-btn" onclick="setRegen(0, true)">REG 0</button>
-            <button id="rBtn1" class="opt-btn active" onclick="setRegen(1, true)">REG 1</button>
-            <button id="rBtn2" class="opt-btn" onclick="setRegen(2, true)">REG 2</button>
-            <button id="rBtn3" class="opt-btn" onclick="setRegen(3, true)">REG 3</button>
-          </div>
+      <!-- Regen -->
+      <div class="sec-box">
+        <div class="sec-title"><span>Regen Braking</span><span id="regenDescLbl">REG 1 • Light</span></div>
+        <div class="btn-row">
+          <button id="rBtn0" class="opt-btn" onclick="setRegen(0,true)">OFF</button>
+          <button id="rBtn1" class="opt-btn active" onclick="setRegen(1,true)">REG 1</button>
+          <button id="rBtn2" class="opt-btn" onclick="setRegen(2,true)">REG 2</button>
+          <button id="rBtn3" class="opt-btn" onclick="setRegen(3,true)">REG 3</button>
         </div>
+      </div>
 
-        <div class="sec-box">
-          <div class="sec-hdr">
-            <span>Live VTB Telemetry</span>
-            <span id="tempUnitToggle" style="color:#00e5ff; cursor:pointer;" onclick="toggleTempUnit()">Unit: °F</span>
-          </div>
-          <div class="tel-grid">
-            <div class="tel-item"><div class="tel-k">POWER</div><div id="telKw" class="tel-v">0.0 kW</div></div>
-            <div class="tel-item"><div class="tel-k">PHASE</div><div id="telPhase" class="tel-v">0 A</div></div>
-            <div class="tel-item"><div class="tel-k">CTRL TEMP</div><div id="telCtrlTemp" class="tel-v">94°F</div></div>
-            <div class="tel-item"><div class="tel-k">MOT TEMP</div><div id="telMotTemp" class="tel-v">112°F</div></div>
-          </div>
-          <div id="demoThrottleBox" class="hidden" style="margin-top:10px;">
-            <div class="sec-hdr"><span>Demo Simulation Throttle</span><span id="demoThrottlePct">0%</span></div>
-            <input id="demoSlider" type="range" min="0" max="100" value="0" style="width:100%;" oninput="updateDemoThrottle(this.value)" />
-          </div>
+      <!-- GPS & Route -->
+      <div class="sec-box">
+        <div class="sec-title"><span>GPS & Route</span><span id="routeStatsLbl">0 pts • Top 0 MPH</span></div>
+        <div class="btn-row">
+          <button id="drawerMapBtn" class="opt-btn" onclick="closeDrawer();toggleMapView()">OPEN MAP</button>
+          <button id="simRouteBtn" class="opt-btn" onclick="toggleSimRoute()">SIM ROUTE</button>
+          <button class="opt-btn" onclick="exportGPX()">EXPORT GPX</button>
         </div>
+        <div id="gpsLog" class="sub-msg">Waiting for GPS fix...</div>
+      </div>
 
-        <div class="sec-box">
-          <div class="sec-hdr"><span>Camera & HUD Options</span></div>
-          <div class="btn-row">
-            <button class="opt-btn" onclick="startCamera()">START/RST</button>
-            <button class="opt-btn" onclick="flipCamera()">FLIP LENS</button>
-            <button id="mirrorOptBtn" class="opt-btn" onclick="toggleMirror()">MIRROR</button>
-            <button id="guidesOptBtn" class="opt-btn" onclick="toggleGuides()">GUIDES</button>
-          </div>
+      <!-- Camera & Display -->
+      <div class="sec-box">
+        <div class="sec-title"><span>Camera & Units</span></div>
+        <div class="btn-row">
+          <button class="opt-btn" onclick="flipCamera()">FLIP CAM</button>
+          <button id="mirrorOptBtn" class="opt-btn" onclick="toggleMirror()">MIRROR</button>
+          <button id="guidesOptBtn" class="opt-btn" onclick="toggleGuides()">GUIDES</button>
+          <button id="tempUnitToggle" class="opt-btn" onclick="toggleTempUnit()">Unit: °F</button>
         </div>
+      </div>
 
-        <div class="sec-box">
-          <div class="sec-hdr"><span>Speed Source & Ultra Bee Gearing</span></div>
-          <div class="btn-row">
-            <button id="srcAuto" class="opt-btn active" onclick="setSpeedSource('AUTO')">AUTO</button>
-            <button id="srcVtb" class="opt-btn" onclick="setSpeedSource('VTB')">VTB RPM</button>
-            <button id="srcGps" class="opt-btn" onclick="setSpeedSource('GPS')">GPS</button>
-          </div>
-          <div class="gear-grid">
-            <div><div class="tel-k">FRONT T</div><input id="frontT" class="gear-inp" type="number" value="13" onchange="saveGearing()" /></div>
-            <div><div class="tel-k">REAR T</div><input id="rearT" class="gear-inp" type="number" value="54" onchange="saveGearing()" /></div>
-            <div><div class="tel-k">TIRE OD (IN)</div><input id="tireOd" class="gear-inp" type="number" step="0.1" value="25.5" onchange="saveGearing()" /></div>
-          </div>
+      <!-- Speed Source & Demo -->
+      <div class="sec-box">
+        <div class="sec-title"><span>Speed Source & Sim</span></div>
+        <div class="btn-row" style="margin-bottom:8px;">
+          <button id="srcAuto" class="opt-btn active" onclick="setSpeedSource('AUTO')">AUTO</button>
+          <button id="srcVtb" class="opt-btn" onclick="setSpeedSource('VTB')">VTB RPM</button>
+          <button id="srcGps" class="opt-btn" onclick="setSpeedSource('GPS')">GPS</button>
+        </div>
+        <button id="demoBtn" class="opt-btn" style="width:100%;" onclick="toggleDemo()">Demo Sim: OFF</button>
+        <div id="demoThrottleBox" class="hidden" style="margin-top:8px;">
+          <div class="sec-title"><span>Throttle Sim</span><span id="demoThrottlePct">0%</span></div>
+          <input id="demoSlider" type="range" min="0" max="100" value="0" style="width:100%;" oninput="updateDemoThrottle(this.value)" />
+        </div>
+      </div>
+
+      <!-- Gearing -->
+      <div class="sec-box">
+        <div class="sec-title"><span>Gearing & Tire OD</span></div>
+        <div class="gear-grid">
+          <div><label>Front T</label><input id="frontT" type="number" value="13" onchange="saveGearing()" /></div>
+          <div><label>Rear T</label><input id="rearT" type="number" value="54" onchange="saveGearing()" /></div>
+          <div><label>Tire OD (in)</label><input id="tireOd" type="number" step="0.1" value="25.5" onchange="saveGearing()" /></div>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="app.js?v=24"></script>
+  <script src="app.js?v=25"></script>
 </body>
 </html>
