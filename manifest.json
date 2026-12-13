@@ -1,0 +1,11 @@
+{
+  "name": "VTB Pegasus HUD \u2014 Surron Ultra Bee",
+  "short_name": "VTB HUD",
+  "description": "Landscape telemetry, GPS route tracker, dual camera recorder, and BLE controller/BMS monitor for VTB Max + Pegasus + Ryuga 81kW.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#090b10",
+  "theme_color": "#090b10",
+  "icons": []
+}

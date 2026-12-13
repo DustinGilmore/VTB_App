@@ -2,488 +2,224 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>VTB Pegasus HUD v44</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <style>
-    :root {
-      --bg-glass: rgba(12, 16, 24, 0.78);
-      --border-glass: rgba(255, 255, 255, 0.14);
-      --accent: #38bdf8;
-      --green: #22c55e;
-      --amber: #f59e0b;
-      --red: #ef4444;
-      --text-main: #f8fafc;
-      --text-dim: #94a3b8;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    html {
-      width: 100%;
-      height: 100%;
-      background: #070a10;
-    }
-
-    body {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      margin: 0;
-      padding: 0;
-      overflow: hidden;
-      background: #070a10;
-      color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-    }
-
-    #viewport {
-      position: fixed;
-      top: calc(-1 * env(safe-area-inset-top, 0px));
-      left: calc(-1 * env(safe-area-inset-left, 0px));
-      right: calc(-1 * env(safe-area-inset-right, 0px));
-      bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
-      width: calc(100% + env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px));
-      height: calc(100% + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
-      z-index: 1;
-      background: #070a10;
-    }
-
-    #map {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      background: #0b0f17;
-    }
-
-    body.map-dark #map .leaflet-tile-pane {
-      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%);
-    }
-
-    #rearCam {
-      display: none;
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      background: #000;
-    }
-
-    #rearCam.mirror {
-      transform: scaleX(-1);
-    }
-
-    #camStatusOverlay {
-      display: none;
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      background: var(--bg-glass);
-      border: 1px solid var(--border-glass);
-      padding: 10px 16px;
-      border-radius: 12px;
-      font-size: 13px;
-      color: var(--text-dim);
-      z-index: 5;
-      text-align: center;
-    }
-
-    #topBar {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      z-index: 20;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      padding: max(env(safe-area-inset-top, 0px), 6px) max(env(safe-area-inset-right, 0px), 10px) 6px max(env(safe-area-inset-left, 0px), 10px);
-      background: linear-gradient(to bottom, rgba(7, 10, 16, 0.85), rgba(7, 10, 16, 0.35) 85%, transparent);
-      pointer-events: none;
-    }
-
-    .hud-group {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      pointer-events: auto;
-      flex-wrap: nowrap;
-    }
-
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      background: var(--bg-glass);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid var(--border-glass);
-      border-radius: 999px;
-      padding: 4px 9px;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.2px;
-      color: var(--text-main);
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .pill-active {
-      border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.22);
-      color: #e0f2fe;
-    }
-
-    .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--red);
-    }
-
-    .dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); }
-    .dot.reconnecting { background: var(--amber); }
-
-    #bottomBar {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      z-index: 20;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 6px max(env(safe-area-inset-right, 0px), 10px) max(env(safe-area-inset-bottom, 0px), 6px) max(env(safe-area-inset-left, 0px), 10px);
-      background: linear-gradient(to top, rgba(7, 10, 16, 0.88), rgba(7, 10, 16, 0.45) 80%, transparent);
-      pointer-events: none;
-    }
-
-    .speed-cluster {
-      display: flex;
-      align-items: baseline;
-      gap: 4px;
-      background: var(--bg-glass);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid var(--border-glass);
-      border-radius: 10px;
-      padding: 3px 10px;
-      pointer-events: auto;
-      flex-shrink: 0;
-    }
-
-    #speedVal {
-      font-size: 26px;
-      font-weight: 800;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-      color: #ffffff;
-    }
-
-    .speed-unit {
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--accent);
-    }
-
-    .metrics-strip {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      pointer-events: auto;
-    }
-
-    .metrics-strip::-webkit-scrollbar {
-      display: none;
-    }
-
-    .stat-chip {
-      background: var(--bg-glass);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid var(--border-glass);
-      border-radius: 9px;
-      padding: 3px 7px;
-      min-width: 54px;
-      text-align: center;
-      flex-shrink: 0;
-    }
-
-    .stat-label {
-      font-size: 8px;
-      text-transform: uppercase;
-      color: var(--text-dim);
-      letter-spacing: 0.4px;
-    }
-
-    .stat-val {
-      font-size: 11px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      color: var(--text-main);
-    }
-
-    #settingsModal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      z-index: 50;
-      background: rgba(5, 8, 14, 0.94);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      overflow-y: auto;
-      padding: max(env(safe-area-inset-top, 12px), 12px) max(env(safe-area-inset-right, 16px), 16px) max(env(safe-area-inset-bottom, 20px), 20px) max(env(safe-area-inset-left, 16px), 16px);
-    }
-
-    #settingsModal.open {
-      display: block;
-    }
-
-    .modal-inner {
-      max-width: 640px;
-      margin: 0 auto;
-    }
-
-    .modal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 14px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border-glass);
-    }
-
-    .modal-title {
-      font-size: 16px;
-      font-weight: 700;
-    }
-
-    .section-card {
-      background: rgba(20, 26, 38, 0.85);
-      border: 1px solid var(--border-glass);
-      border-radius: 14px;
-      padding: 12px;
-      margin-bottom: 12px;
-    }
-
-    .section-title {
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: var(--accent);
-      margin-bottom: 8px;
-    }
-
-    .btn-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .mode-btn, .action-btn {
-      flex: 1 1 auto;
-      min-width: 78px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--border-glass);
-      background: rgba(30, 41, 59, 0.9);
-      color: var(--text-main);
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      text-align: center;
-    }
-
-    .mode-btn.active {
-      background: var(--accent);
-      color: #06121e;
-      border-color: var(--accent);
-    }
-
-    .action-btn.danger {
-      background: rgba(239, 68, 68, 0.25);
-      border-color: var(--red);
-      color: #fecaca;
-    }
-
-    .helper-text {
-      font-size: 11px;
-      color: var(--text-dim);
-      margin-bottom: 8px;
-      line-height: 1.4;
-    }
-
-    #txHexInput {
-      width: 100%;
-      padding: 9px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border-glass);
-      background: #090d14;
-      color: #e2e8f0;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
-      margin-bottom: 8px;
-    }
-
-    #bleLog {
-      width: 100%;
-      height: 150px;
-      overflow-y: auto;
-      background: #06090f;
-      border: 1px solid var(--border-glass);
-      border-radius: 8px;
-      padding: 8px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 10px;
-      line-height: 1.4;
-      color: #cbd5e1;
-      white-space: pre-wrap;
-      word-break: break-all;
-    }
-  </style>
+  <meta name="theme-color" content="#090b10" />
+  <title>VTB Pegasus HUD — Surron Ultra Bee</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css?v=1" />
 </head>
-<body class="map-dark">
-
-  <div id="viewport">
-    <div id="map"></div>
-    <video id="rearCam" autoplay playsinline muted></video>
-    <div id="camStatusOverlay">Starting rear camera...</div>
+<body class="mode-full-map">
+  <div id="portrait-guard" class="portrait-guard" aria-hidden="true">
+    <div class="portrait-card">
+      <div class="rotate-icon">⟳</div>
+      <h2>Rotate to Landscape</h2>
+      <p>VTB Pegasus HUD is locked to landscape mode for riding visibility.</p>
+      <button id="btn-force-landscape" class="btn btn-primary" type="button">Lock Landscape</button>
+    </div>
   </div>
 
-  <div id="topBar">
-    <div class="hud-group">
-      <button id="btnConnect" class="pill" type="button">
-        <span id="bleDot" class="dot"></span>
-        <span id="bleText">Connect VTB-FOC</span>
+  <main id="hud-stage" class="hud-stage">
+    <section id="map-pane" class="stage-pane map-pane" aria-label="GPS Route Map">
+      <div id="map"></div>
+    </section>
+
+    <section id="camera-pane" class="stage-pane camera-pane" aria-label="Camera Feed with Racing Telemetry">
+      <video id="camera-video" playsinline autoplay muted></video>
+      <canvas id="hud-canvas"></canvas>
+      <div id="rec-badge" class="rec-badge hidden">
+        <span class="rec-dot"></span>
+        <span id="rec-timer">00:00</span>
+      </div>
+    </section>
+
+    <header class="hud-top-bar">
+      <button id="btn-signal-left" class="indicator-btn signal-btn" type="button" aria-label="Left Turn Signal">◀</button>
+      <button id="btn-high-beam" class="indicator-btn beam-btn" type="button" aria-label="High Beam Indicator">
+        <span class="beam-icon">≡D</span>
+        <span class="beam-label">HI-BEAM</span>
       </button>
-      <div id="activeModeBadge" class="pill">MODE: --</div>
-      <button id="wheelieBadge" class="pill" type="button"><span>WHEELIE: --</span></button>
+      <div class="connection-pills">
+        <span id="pill-ctrl" class="status-pill offline">CTRL: OFF</span>
+        <span id="pill-bms" class="status-pill offline">BMS: OFF</span>
+        <span id="pill-gps" class="status-pill offline">GPS: WAIT</span>
+      </div>
+      <button id="btn-signal-right" class="indicator-btn signal-btn" type="button" aria-label="Right Turn Signal">▶</button>
+    </header>
+
+    <aside class="hud-edge hud-edge-left" aria-label="Speed Telemetry">
+      <div class="edge-metric">
+        <span class="edge-label">SPEED</span>
+        <span id="hud-speed" class="edge-value">0</span>
+        <span id="hud-speed-unit" class="edge-unit">MPH</span>
+      </div>
+    </aside>
+
+    <aside class="hud-edge hud-edge-right" aria-label="Battery and Trip Telemetry">
+      <div class="edge-metric">
+        <span class="edge-label">BATTERY</span>
+        <span id="hud-batt" class="edge-value">--<small>%</small></span>
+      </div>
+      <div class="edge-divider"></div>
+      <div class="edge-metric">
+        <span class="edge-label">TRIP</span>
+        <span id="hud-trip" class="edge-value">0.0</span>
+        <span id="hud-trip-unit" class="edge-unit">MI</span>
+      </div>
+    </aside>
+
+    <footer class="hud-bottom-dock">
+      <button id="btn-view-mode" class="dock-btn" type="button">VIEW: FULL MAP</button>
+      <button id="btn-cam-lens" class="dock-btn" type="button">CAM: REAR</button>
+      <button id="btn-record" class="dock-btn dock-btn-rec" type="button">● REC</button>
+      <button id="btn-settings" class="dock-btn dock-btn-gear" type="button" aria-label="Open Settings">⚙ SETTINGS</button>
+    </footer>
+  </main>
+
+  <div id="settings-backdrop" class="drawer-backdrop hidden"></div>
+  <aside id="settings-drawer" class="settings-drawer hidden" aria-label="Controller, BMS, and App Settings">
+    <div class="drawer-header">
+      <h2>VTB Max &amp; Pegasus Control Center</h2>
+      <button id="btn-close-settings" class="btn btn-ghost" type="button">✕ CLOSE</button>
     </div>
 
-    <div class="hud-group">
-      <button id="btnViewToggle" class="pill pill-active" type="button">View: Map</button>
-      <button id="btnRecenter" class="pill" type="button">GPS</button>
-      <button id="btnSettings" class="pill" type="button">Settings</button>
-    </div>
-  </div>
-
-  <div id="bottomBar">
-    <div class="speed-cluster">
-      <span id="speedVal">0</span>
-      <span class="speed-unit">MPH</span>
+    <div class="drawer-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="tab-connect" type="button">BLE &amp; Live Data</button>
+      <button class="tab-btn" data-tab="tab-tune" type="button">Gearing &amp; Map</button>
+      <button class="tab-btn" data-tab="tab-injector" type="button">TX Injector &amp; Log</button>
     </div>
 
-    <div class="metrics-strip">
-      <div class="stat-chip">
-        <div class="stat-label">Battery</div>
-        <div class="stat-val"><span id="battPctVal">--%</span> &middot; <span id="voltVal">--.-V</span></div>
+    <div class="drawer-body">
+      <div id="tab-connect" class="tab-panel active">
+        <div class="card">
+          <h3>Bluetooth Connections</h3>
+          <div class="btn-row">
+            <button id="btn-connect-ctrl" class="btn btn-primary" type="button">Connect VTB Max Controller</button>
+            <button id="btn-connect-bms" class="btn btn-secondary" type="button">Connect Pegasus BMS</button>
+            <button id="btn-demo-mode" class="btn btn-accent" type="button">Start Bench Demo</button>
+          </div>
+          <p class="hint">Safe read-only telemetry mode active by default. Use the TX Injector tab to arm and send controller write commands.</p>
+        </div>
+
+        <div class="card">
+          <h3>Live VTB Max + Ryuga 81kW + Pegasus BMS Telemetry</h3>
+          <div class="telemetry-grid">
+            <div class="stat-box"><span>Pack Voltage</span><strong id="val-volts">0.0 V</strong></div>
+            <div class="stat-box"><span>Battery Current</span><strong id="val-batt-amps">0.0 A</strong></div>
+            <div class="stat-box"><span>Phase Current</span><strong id="val-phase-amps">0 A</strong></div>
+            <div class="stat-box"><span>Peak Power</span><strong id="val-kw">0.0 kW</strong></div>
+            <div class="stat-box"><span>Motor RPM</span><strong id="val-rpm">0</strong></div>
+            <div class="stat-box"><span>Ride Mode</span><strong id="val-mode">STANDBY</strong></div>
+            <div class="stat-box"><span>Controller Temp</span><strong id="val-ctrl-temp">-- °F</strong></div>
+            <div class="stat-box"><span>Motor Temp</span><strong id="val-motor-temp">-- °F</strong></div>
+            <div class="stat-box"><span>Pitch / Wheelie</span><strong id="val-pitch">0° (OFF)</strong></div>
+            <div class="stat-box"><span>BMS Cell Delta</span><strong id="val-bms-delta">-- mV</strong></div>
+            <div class="stat-box"><span>BMS MOS Temp</span><strong id="val-bms-temp">-- °F</strong></div>
+            <div class="stat-box"><span>BMS Cycles</span><strong id="val-bms-cycles">--</strong></div>
+          </div>
+        </div>
       </div>
-      <div class="stat-chip">
-        <div class="stat-label">Power</div>
-        <div class="stat-val"><span id="kwVal">0.0 kW</span> &middot; <span id="ampsVal">0.0A</span></div>
+
+      <div id="tab-tune" class="tab-panel">
+        <div class="card">
+          <h3>Dynamic Gear Ratio &amp; Tire Setup (Ryuga 81kW)</h3>
+          <div class="form-grid">
+            <label>Motor Pole Pairs
+              <input id="cfg-pole-pairs" type="number" min="1" max="20" step="1" value="4" />
+            </label>
+            <label>Primary Reduction Ratio
+              <input id="cfg-primary-ratio" type="number" min="0.5" max="10" step="0.01" value="2.18" />
+            </label>
+            <label>Front Sprocket (Teeth)
+              <input id="cfg-front-sprocket" type="number" min="10" max="25" step="1" value="13" />
+            </label>
+            <label>Rear Sprocket (Teeth)
+              <input id="cfg-rear-sprocket" type="number" min="30" max="72" step="1" value="48" />
+            </label>
+            <label>Rear Tire Diameter (Inches)
+              <input id="cfg-tire-diam" type="number" min="14" max="26" step="0.1" value="24.5" />
+            </label>
+            <label>Speed Units
+              <select id="cfg-units">
+                <option value="mph" selected>MPH / Miles</option>
+                <option value="kmh">KM/H / Kilometers</option>
+              </select>
+            </label>
+          </div>
+          <div class="computed-banner">
+            Final Drive Ratio: <strong id="lbl-final-ratio">8.05 : 1</strong> &nbsp;|&nbsp; Tire Circumference: <strong id="lbl-tire-circ">1.955 m</strong>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Map Layers, API Key &amp; Route Controls</h3>
+          <div class="form-grid">
+            <label>Base Map Layer
+              <select id="cfg-map-style">
+                <option value="dark" selected>Dark Tactical (No Key Needed)</option>
+                <option value="satellite">Esri Satellite (No Key Needed)</option>
+                <option value="street">OpenStreetMap Street (No Key Needed)</option>
+                <option value="custom">Custom XYZ Tile URL + API Key</option>
+              </select>
+            </label>
+            <label>Map API Key (Mapbox / Stadia / Custom)
+              <input id="cfg-map-apikey" type="text" placeholder="Optional API token..." />
+            </label>
+            <label class="full-span">Custom XYZ Tile Template (use {z}/{x}/{y} and {apikey})
+              <input id="cfg-map-url" type="text" placeholder="https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/{z}/{x}/{y}?access_token={apikey}" />
+            </label>
+          </div>
+          <div class="btn-row">
+            <button id="btn-apply-map" class="btn btn-primary" type="button">Apply Map Layer</button>
+            <button id="btn-route-pause" class="btn btn-secondary" type="button">Pause GPS Track</button>
+            <button id="btn-route-clear" class="btn btn-danger" type="button">Reset Trip &amp; Route</button>
+            <button id="btn-export-gpx" class="btn btn-accent" type="button">Export GPX</button>
+          </div>
+        </div>
       </div>
-      <div class="stat-chip">
-        <div class="stat-label">Ctrl / Mot</div>
-        <div class="stat-val"><span id="ctrlTempVal">--&deg;F</span> / <span id="motTempVal">--&deg;F</span></div>
-      </div>
-      <div class="stat-chip">
-        <div class="stat-label">RPM / Pitch</div>
-        <div class="stat-val"><span id="rpmVal">0</span> &middot; <span id="pitchVal">0&deg;</span></div>
-      </div>
-      <div class="stat-chip">
-        <div class="stat-label">Trip / GPS</div>
-        <div class="stat-val"><span id="tripVal">0.0 mi</span> &middot; <span id="gpsStatusVal">Wait</span></div>
+
+      <div id="tab-injector" class="tab-panel">
+        <div class="card">
+          <h3>Guarded BLE Write Injector</h3>
+          <label class="switch-row">
+            <input id="chk-arm-writes" type="checkbox" />
+            <span>ARM BLE WRITES (Disabled by default to prevent accidental VTB disconnects)</span>
+          </label>
+          <div class="form-grid">
+            <label>Target Device
+              <select id="tx-target">
+                <option value="ctrl">VTB Max Controller</option>
+                <option value="bms">VTB Pegasus BMS</option>
+              </select>
+            </label>
+            <label>Write Mode
+              <select id="tx-write-type">
+                <option value="withoutResponse">Write Without Response</option>
+                <option value="withResponse">Write With Response</option>
+              </select>
+            </label>
+            <label class="full-span">Hex Payload (space or comma separated bytes)
+              <input id="tx-hex-input" type="text" placeholder="e.g. AA 55 01 02 00 FF" />
+            </label>
+          </div>
+          <div class="btn-row">
+            <button id="btn-send-hex" class="btn btn-danger" type="button" disabled>Send Hex Packet</button>
+            <button id="btn-copy-log" class="btn btn-primary" type="button">Copy Full Hex Log</button>
+            <button id="btn-clear-log" class="btn btn-ghost" type="button">Clear Log</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Live BLE Packet Sniffer &amp; Frame Counter (<span id="lbl-frame-count">0</span> frames)</h3>
+          <pre id="ble-hex-log" class="hex-log">Waiting for BLE connection or Bench Demo...</pre>
+        </div>
       </div>
     </div>
-  </div>
+  </aside>
 
-  <div id="settingsModal">
-    <div class="modal-inner">
-      <div class="modal-header">
-        <div class="modal-title">VTB Pegasus HUD v44 &bull; Settings</div>
-        <button id="btnCloseSettings" class="pill" type="button">Close</button>
-      </div>
-
-      <div class="section-card">
-        <div class="section-title">Drive Mode</div>
-        <div class="btn-row">
-          <button class="mode-btn" data-mode="1" type="button">EASYGO</button>
-          <button class="mode-btn" data-mode="2" type="button">ECO</button>
-          <button class="mode-btn active" data-mode="3" type="button">DAILY</button>
-          <button class="mode-btn" data-mode="4" type="button">SPORT</button>
-          <button class="mode-btn" data-mode="5" type="button">BOOST</button>
-        </div>
-      </div>
-
-      <div class="section-card">
-        <div class="section-title">Route Tracker &amp; Trip</div>
-        <div class="helper-text" id="routeStatsText">Route Breadcrumb: Active (0 points)</div>
-        <div class="btn-row">
-          <button id="btnRouteToggle" class="action-btn" type="button">Route Track: ON</button>
-          <button id="btnClearRoute" class="action-btn" type="button">Clear Route &amp; Trip</button>
-          <button id="btnExportGpx" class="action-btn" type="button">Export GPX</button>
-        </div>
-      </div>
-
-      <div class="section-card">
-        <div class="section-title">Wheelie &amp; Calibration</div>
-        <div class="btn-row">
-          <button id="btnWheelieOn" class="action-btn" type="button">Wheelie ON</button>
-          <button id="btnWheelieOff" class="action-btn" type="button">Wheelie OFF</button>
-          <button id="btnZeroPitch" class="action-btn" type="button">Zero Pitch</button>
-        </div>
-      </div>
-
-      <div class="section-card">
-        <div class="section-title">Map &amp; Rear Camera</div>
-        <div class="btn-row">
-          <button id="btnMapTheme" class="action-btn" type="button">Map: Dark</button>
-          <button id="btnMapLayer" class="action-btn" type="button">Layer: Street</button>
-          <button id="btnCamMirror" class="action-btn" type="button">Cam Mirror: OFF</button>
-        </div>
-      </div>
-
-      <div class="section-card">
-        <div class="section-title">BLE Write Protection</div>
-        <div class="helper-text">Safe Sync keeps BLE read-only so tapping modes does not drop the controller connection. Arm TX only when testing live writes.</div>
-        <div class="btn-row">
-          <button id="btnTxArmToggle" class="action-btn" type="button">TX Write: OFF (Safe Sync)</button>
-          <button id="btnTargetCharToggle" class="action-btn" type="button">Target: FFE1/FFF1 Only</button>
-          <button id="btnTxProtocolToggle" class="action-btn" type="button">Format: Short Frame</button>
-        </div>
-      </div>
-
-      <div class="section-card">
-        <div class="section-title">BLE Packet Inspector &amp; Hex TX</div>
-        <input id="txHexInput" type="text" placeholder="FF FF FF 01 14 11 ..." />
-        <div class="btn-row" style="margin-bottom: 8px;">
-          <button id="btnSendHex" class="action-btn" type="button">Send TX</button>
-          <button id="btnLoadLastFrame" class="action-btn" type="button">Load Last 61B</button>
-          <button id="btnCopyLastFrame" class="action-btn" type="button">Copy Last 61B</button>
-          <button id="btnClearLog" class="action-btn" type="button">Clear Log</button>
-        </div>
-        <div id="bleLog"></div>
-      </div>
-    </div>
-  </div>
-
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=44"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="app.js?v=1"></script>
 </body>
 </html>
