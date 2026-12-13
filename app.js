@@ -27,7 +27,7 @@ var state = {
   rightTurn: false,
   hiBeam: false,
   mapOpen: false,
-  mapStyle: "DARK",
+  mapStyle: "SAT",
   speedUnit: "MPH",
   tempUnit: "F",
   speedSource: "AUTO",
@@ -58,7 +58,6 @@ var bleDevice = null;
 var bleTxChar = null;
 var lastCoords = null;
 
-// Route & Map State
 var routePoints = [];
 var mapZoomLevel = 16;
 var mapFollow = true;
@@ -68,6 +67,7 @@ var isDraggingMap = false;
 var dragStart = { x: 0, y: 0 };
 var tileCache = {};
 var simRouteTimer = null;
+var gpsWatchId = null;
 
 try {
   var savedPts = localStorage.getItem("vtb_route_pts");
@@ -116,26 +116,37 @@ function toggleHiBeam() {
 
 function toggleMapView() {
   state.mapOpen = !state.mapOpen;
-  setClassFlag(document.getElementById("mapStage"), "hidden", !state.mapOpen);
-  setClassFlag(document.getElementById("mapToggleBtn"), "map-active", state.mapOpen);
-  document.getElementById("mapToggleBtn").textContent = state.mapOpen ? "CAM" : "MAP";
+  var stage = document.getElementById("mapStage");
+  if (stage) {
+    setClassFlag(stage, "hidden", !state.mapOpen);
+    stage.style.display = state.mapOpen ? "block" : "none";
+  }
+  var mBtn = document.getElementById("mapToggleBtn");
+  if (mBtn) {
+    setClassFlag(mBtn, "map-active", state.mapOpen);
+    mBtn.textContent = state.mapOpen ? "CAM" : "MAP";
+  }
   var dBtn = document.getElementById("drawerMapBtn");
   if (dBtn) dBtn.textContent = state.mapOpen ? "SHOW CAM" : "OPEN MAP";
   if (state.mapOpen) {
+    startGpsWatch();
     resizeMapCanvas();
     drawRouteMap();
+    logDiag("Map open (" + state.mapStyle + ")");
+  } else {
+    logDiag("Camera view");
   }
 }
 
 function toggleMapStyle() {
-  state.mapStyle = state.mapStyle === "DARK" ? "SAT" : (state.mapStyle === "SAT" ? "TOPO" : "DARK");
+  state.mapStyle = state.mapStyle === "SAT" ? "STREET" : (state.mapStyle === "STREET" ? "DARK" : "SAT");
   tileCache = {};
   drawRouteMap();
   logDiag("Map layer: " + state.mapStyle);
 }
 
 function mapZoom(delta) {
-  mapZoomLevel = Math.max(11, Math.min(18, mapZoomLevel + delta));
+  mapZoomLevel = Math.max(10, Math.min(18, mapZoomLevel + delta));
   drawRouteMap();
 }
 
@@ -146,7 +157,9 @@ function recenterMap() {
     var last = routePoints[routePoints.length - 1];
     mapCenter = { lat: last.lat, lon: last.lon };
   }
+  startGpsWatch();
   drawRouteMap();
+  logDiag("Map centered");
 }
 
 function clearRoute() {
@@ -360,7 +373,6 @@ function renderHUD() {
   if (rStats) rStats.textContent = routePoints.length + " pts • Top " + Math.round(state.maxMph) + " MPH";
 }
 
-// Slippy Map Math & Keyless Dark/Satellite/Topo Tile Renderer
 function lonToTileX(lon, z) {
   return ((lon + 180) / 360) * Math.pow(2, z);
 }
@@ -373,11 +385,10 @@ function getTileUrl(z, wx, y) {
   if (state.mapStyle === "SAT") {
     return "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/" + z + "/" + y + "/" + wx;
   }
-  if (state.mapStyle === "TOPO") {
-    return "https://tile.opentopomap.org/" + z + "/" + wx + "/" + y + ".png";
+  if (state.mapStyle === "DARK") {
+    return "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/" + z + "/" + y + "/" + wx;
   }
-  // Keyless Dark Esri World Dark Gray Base (no API key required)
-  return "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/" + z + "/" + y + "/" + wx;
+  return "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/" + z + "/" + y + "/" + wx;
 }
 
 function getTileImage(z, x, y) {
@@ -387,8 +398,12 @@ function getTileImage(z, x, y) {
   var key = state.mapStyle + "/" + z + "/" + wx + "/" + y;
   if (tileCache[key]) return tileCache[key];
   var img = new Image();
-  img.crossOrigin = "anonymous";
   img.onload = function() {
+    img._ok = true;
+    if (state.mapOpen) drawRouteMap();
+  };
+  img.onerror = function() {
+    img._err = true;
     if (state.mapOpen) drawRouteMap();
   };
   img.src = getTileUrl(z, wx, y);
@@ -400,21 +415,27 @@ function resizeMapCanvas() {
   var canvas = document.getElementById("routeCanvas");
   if (!canvas) return;
   var dpr = window.devicePixelRatio || 1;
-  canvas.width = window.innerWidth * dpr;
-  canvas.height = window.innerHeight * dpr;
+  var w = window.innerWidth || document.documentElement.clientWidth || 800;
+  var h = window.innerHeight || document.documentElement.clientHeight || 400;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
 }
 
 function drawRouteMap() {
   var canvas = document.getElementById("routeCanvas");
-  if (!canvas || state.mapOpen === false) return;
-  if (canvas.width === 0) resizeMapCanvas();
+  if (!canvas || !state.mapOpen) return;
+  if (canvas.width === 0 || canvas.height === 0) resizeMapCanvas();
   var ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
   var dpr = window.devicePixelRatio || 1;
   var w = canvas.width;
   var h = canvas.height;
   var tileSize = 256 * dpr;
 
-  ctx.fillStyle = "#070b12";
+  ctx.fillStyle = "#0b1322";
   ctx.fillRect(0, 0, w, h);
 
   var cxTile = lonToTileX(mapCenter.lon, mapZoomLevel);
@@ -428,22 +449,42 @@ function drawRouteMap() {
   var startTileY = Math.floor(cyTile - centerPxY / tileSize) - 1;
   var endTileY = Math.ceil(cyTile + (h - centerPxY) / tileSize) + 1;
 
+  var anyTileDrawn = false;
+  var anyTileFailed = false;
+
   for (var tx = startTileX; tx <= endTileX; tx++) {
     for (var ty = startTileY; ty <= endTileY; ty++) {
       var img = getTileImage(mapZoomLevel, tx, ty);
       var drawX = centerPxX + (tx - cxTile) * tileSize;
       var drawY = centerPxY + (ty - cyTile) * tileSize;
-      if (img && img.complete && img.naturalWidth > 0) {
+      if (img && img._ok && img.naturalWidth > 0) {
         ctx.drawImage(img, drawX, drawY, tileSize, tileSize);
+        anyTileDrawn = true;
       } else {
-        ctx.strokeStyle = "rgba(0, 229, 255, 0.08)";
-        ctx.lineWidth = 1;
+        if (img && img._err) anyTileFailed = true;
+        ctx.strokeStyle = "rgba(0, 229, 255, 0.16)";
+        ctx.lineWidth = 1 * dpr;
         ctx.strokeRect(drawX, drawY, tileSize, tileSize);
       }
     }
   }
 
-  // Draw Recorded Route Polyline
+  ctx.save();
+  ctx.strokeStyle = anyTileDrawn ? "rgba(0, 229, 255, 0.18)" : "rgba(0, 229, 255, 0.28)";
+  ctx.lineWidth = 1.5 * dpr;
+  for (var r = 1; r <= 3; r++) {
+    ctx.beginPath();
+    ctx.arc(centerPxX, centerPxY, r * 95 * dpr, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(centerPxX - 280 * dpr, centerPxY);
+  ctx.lineTo(centerPxX + 280 * dpr, centerPxY);
+  ctx.moveTo(centerPxX, centerPxY - 280 * dpr);
+  ctx.lineTo(centerPxX, centerPxY + 280 * dpr);
+  ctx.stroke();
+  ctx.restore();
+
   if (routePoints.length > 0) {
     ctx.save();
     ctx.lineCap = "round";
@@ -491,7 +532,25 @@ function drawRouteMap() {
     ctx.lineWidth = 3 * dpr;
     ctx.stroke();
     ctx.restore();
+  } else {
+    ctx.save();
+    ctx.fillStyle = "#00e5ff";
+    ctx.beginPath();
+    ctx.arc(centerPxX, centerPxY, 6 * dpr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
+
+  ctx.save();
+  ctx.font = "bold " + Math.round(11 * dpr) + "px -apple-system, sans-serif";
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.textAlign = "center";
+  var statusLabel = state.mapStyle + " • Z" + mapZoomLevel + " • " + mapCenter.lat.toFixed(4) + ", " + mapCenter.lon.toFixed(4);
+  if (anyTileFailed && !anyTileDrawn) {
+    statusLabel += " (Offline GPS Grid)";
+  }
+  ctx.fillText(statusLabel, w / 2, h - 14 * dpr);
+  ctx.restore();
 }
 
 function recordGpsPoint(lat, lon, mphVal, headingVal) {
@@ -533,6 +592,38 @@ function recordGpsPoint(lat, lon, mphVal, headingVal) {
 
   renderHUD();
   if (state.mapOpen) drawRouteMap();
+}
+
+function startGpsWatch() {
+  if (!("geolocation" in navigator)) {
+    logDiag("GPS not supported in browser");
+    return;
+  }
+  try {
+    navigator.geolocation.getCurrentPosition(
+      function(pos) {
+        var c = pos.coords;
+        var mphVal = (typeof c.speed === "number" && c.speed >= 0) ? (c.speed * 2.23694) : null;
+        recordGpsPoint(c.latitude, c.longitude, mphVal, c.heading);
+        logDiag("GPS locked (" + c.latitude.toFixed(4) + ", " + c.longitude.toFixed(4) + ")");
+      },
+      function(err) {
+        logDiag("GPS: " + (err.message || "Allow Location in Settings > Bluefy"));
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 }
+    );
+    if (gpsWatchId === null) {
+      gpsWatchId = navigator.geolocation.watchPosition(
+        function(pos) {
+          var c = pos.coords;
+          var mphVal = (typeof c.speed === "number" && c.speed >= 0) ? (c.speed * 2.23694) : null;
+          recordGpsPoint(c.latitude, c.longitude, mphVal, c.heading);
+        },
+        function() {},
+        { enableHighAccuracy: true, maximumAge: 1000 }
+      );
+    }
+  } catch (e) {}
 }
 
 (function bindMapTouch() {
@@ -701,19 +792,6 @@ function sendBleStr(str) {
   } catch (e) {}
 }
 
-try {
-  if ("geolocation" in navigator) {
-    navigator.geolocation.watchPosition(
-      function(pos) {
-        var c = pos.coords;
-        var mphVal = (typeof c.speed === "number" && c.speed >= 0) ? (c.speed * 2.23694) : null;
-        recordGpsPoint(c.latitude, c.longitude, mphVal, c.heading);
-      },
-      function() {},
-      { enableHighAccuracy: true, maximumAge: 1000 }
-    );
-  }
-} catch (e) {}
-
+startGpsWatch();
 renderHUD();
-logDiag("v22 JS Active • Keyless Map Ready");
+logDiag("v23 JS Active • Map & GPS Ready");
