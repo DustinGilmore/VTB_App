@@ -1,1279 +1,787 @@
 (function () {
   "use strict";
 
-  var STORAGE_KEY = "vtb_pegasus_hud_v10";
-
   var state = {
-    viewMode: "full-map",
+    viewMode: "mode-split",
     camFacing: "environment",
-    signalLeft: false,
-    signalRight: false,
-    highBeam: false,
-    demoActive: false,
-    demoTimer: null,
-    demoTick: 0,
-
-    ctrlDevice: null,
-    ctrlNotifyChar: null,
-    ctrlWriteChar: null,
-    bmsDevice: null,
-    bmsNotifyChar: null,
-    bmsWriteChar: null,
-    writesArmed: false,
-    frameCount: 0,
-    hexLogLines: [],
-    lastCtrlBytes: null,
-    lastBmsBytes: null,
-
-    telemetry: {
-      volts: 0.0,
-      battAmps: 0.0,
-      phaseAmps: 0,
-      kw: 0.0,
-      rpm: 0,
-      speedMph: 0.0,
-      socPct: null,
-      ctrlTempF: null,
-      motorTempF: null,
-      pitchDeg: 0,
-      wheelieActive: false,
-      rideMode: "STANDBY",
-      bmsConnected: false,
-      bmsSocPct: null,
-      bmsCellDeltaMv: null,
-      bmsMosTempF: null,
-      bmsCycles: null
-    },
-
-    config: {
-      polePairs: 4,
-      primaryRatio: 2.18,
-      frontSprocket: 13,
-      rearSprocket: 48,
-      tireDiamIn: 24.5,
-      units: "mph",
-      mapStyle: "esri-dark",
-      mapApiKey: "",
-      mapCustomUrl: ""
-    },
-
-    tripMiles: 0.0,
-    lastDistanceTs: null,
-    gpsPaused: false,
-    gpsWatchId: null,
-    routeCoords: [],
-    lastGpsLatLng: null,
-
-    mediaStream: null,
-    mediaRecorder: null,
-    recordedChunks: [],
+    camStream: null,
     isRecording: false,
-    recStartTime: 0,
-    recTimerInterval: null
+    mediaRecorder: null,
+    recChunks: [],
+    recStart: 0,
+    demoTimer: null,
+    bleCtrl: { device: null, server: null, writeChars: [], lastBytes: null },
+    bleBms: { device: null, server: null, writeChars: [], lastBytes: null },
+    txArmed: false,
+    txLog: [],
+    telem: {
+      speed: 0,
+      volts: 0,
+      soc: null,
+      bmsSoc: null,
+      packAmps: 0,
+      phaseAmps: 0,
+      kw: 0,
+      ctrlTemp: 72,
+      motTemp: 72,
+      pitch: 0,
+      mode: "STANDBY",
+      tripMi: 0,
+      leftSig: false,
+      rightSig: false,
+      highBeam: false
+    },
+    cfg: {
+      units: "mph",
+      poles: 4,
+      primary: 1.0,
+      frontT: 13,
+      rearT: 48,
+      tireIn: 25.5,
+      mapProvider: "esri-dark",
+      mapKey: "",
+      customXyz: ""
+    },
+    gps: {
+      map: null,
+      tileLayer: null,
+      poly: null,
+      marker: null,
+      coords: [],
+      paused: false,
+      lastLatLng: null
+    }
   };
-
-  var leafletMap = null;
-  var activeTileLayer = null;
-  var activeRefLayer = null;
-  var leafletPolyline = null;
-  var leafletMarker = null;
-
-  var googleMap = null;
-  var googlePolyline = null;
-  var googleMarker = null;
-  var googleScriptLoadedKey = "";
-  var usingGoogleEngine = false;
-
-  var GOOGLE_DARK_STYLES = [
-    { elementType: "geometry", stylers: [{ color: "#0d111a" }] },
-    { elementType: "labels.text.stroke", stylers: [{ color: "#0d111a" }] },
-    { elementType: "labels.text.fill", stylers: [{ color: "#74839c" }] },
-    { featureType: "road", elementType: "geometry", stylers: [{ color: "#1c2536" }] },
-    { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#263652" }] },
-    { featureType: "water", elementType: "geometry", stylers: [{ color: "#070b12" }] },
-    { featureType: "poi", elementType: "labels", stylers: [{ visibility: "off" }] }
-  ];
 
   function $(id) {
     return document.getElementById(id);
   }
 
-  function loadSavedState() {
+  function logLine(msg) {
+    var ts = new Date().toTimeString().split(" ")[0];
+    var entry = "[" + ts + "] " + msg;
+    state.txLog.push(entry);
+    if (state.txLog.length > 150) {
+      state.txLog.shift();
+    }
+    var box = $("hex-log");
+    if (box) {
+      box.textContent = state.txLog.join("\n");
+      box.scrollTop = box.scrollHeight;
+    }
+  }
+
+  function loadCfg() {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("vtb_pegasus_hud_v6");
-      if (!raw) return;
-      var parsed = JSON.parse(raw);
-      if (parsed.config) {
-        for (var k in parsed.config) {
-          if (Object.prototype.hasOwnProperty.call(parsed.config, k)) {
-            state.config[k] = parsed.config[k];
+      var raw = localStorage.getItem("vtb_hud_cfg_v12");
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        for (var k in parsed) {
+          if (parsed.hasOwnProperty(k)) {
+            state.cfg[k] = parsed[k];
           }
         }
-        if (!state.config.mapStyle || state.config.mapStyle === "dark") {
-          state.config.mapStyle = "esri-dark";
-        }
       }
-      if (typeof parsed.tripMiles === "number" && isFinite(parsed.tripMiles)) {
-        state.tripMiles = parsed.tripMiles;
-      }
-      if (Array.isArray(parsed.routeCoords)) {
-        state.routeCoords = parsed.routeCoords;
+      if (state.cfg.mapProvider === "dark") {
+        state.cfg.mapProvider = "esri-dark";
       }
     } catch (e) {}
   }
 
-  function saveState() {
+  function saveCfg() {
     try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          config: state.config,
-          tripMiles: state.tripMiles,
-          routeCoords: state.routeCoords.slice(-2500)
-        })
-      );
+      localStorage.setItem("vtb_hud_cfg_v12", JSON.stringify(state.cfg));
     } catch (e) {}
   }
 
-  function getFinalDriveRatio() {
-    var primary = Math.max(0.1, Number(state.config.primaryRatio) || 2.18);
-    var front = Math.max(1, Number(state.config.frontSprocket) || 13);
-    var rear = Math.max(1, Number(state.config.rearSprocket) || 48);
-    return primary * (rear / front);
+  function syncInputs() {
+    if ($("cfg-units")) $("cfg-units").value = state.cfg.units;
+    if ($("cfg-poles")) $("cfg-poles").value = state.cfg.poles;
+    if ($("cfg-primary")) $("cfg-primary").value = state.cfg.primary;
+    if ($("cfg-front-t")) $("cfg-front-t").value = state.cfg.frontT;
+    if ($("cfg-rear-t")) $("cfg-rear-t").value = state.cfg.rearT;
+    if ($("cfg-tire-in")) $("cfg-tire-in").value = state.cfg.tireIn;
+    if ($("cfg-map-style")) $("cfg-map-style").value = state.cfg.mapProvider;
+    if ($("cfg-map-key")) $("cfg-map-key").value = state.cfg.mapKey;
+    if ($("cfg-map-xyz")) $("cfg-map-xyz").value = state.cfg.customXyz;
+    updateRatioBadge();
   }
 
-  function getTireCircumferenceMeters() {
-    var diamIn = Math.max(5, Number(state.config.tireDiamIn) || 24.5);
-    return diamIn * 0.0254 * Math.PI;
-  }
-
-  function computeWheelSpeedMph(motorMechanicalRpm) {
-    var finalRatio = getFinalDriveRatio();
-    var wheelRpm = motorMechanicalRpm / finalRatio;
-    var circMeters = getTireCircumferenceMeters();
-    return (wheelRpm * circMeters * 60) / 1609.344;
-  }
-
-  function syncGearingInputsToUI() {
-    $("cfg-pole-pairs").value = state.config.polePairs;
-    $("cfg-primary-ratio").value = state.config.primaryRatio;
-    $("cfg-front-sprocket").value = state.config.frontSprocket;
-    $("cfg-rear-sprocket").value = state.config.rearSprocket;
-    $("cfg-tire-diam").value = state.config.tireDiamIn;
-    $("cfg-units").value = state.config.units;
-    $("cfg-map-style").value = state.config.mapStyle;
-    $("cfg-map-apikey").value = state.config.mapApiKey;
-    $("cfg-map-url").value = state.config.mapCustomUrl;
-    updateGearingBanner();
-  }
-
-  function updateGearingBanner() {
-    $("lbl-final-ratio").textContent = getFinalDriveRatio().toFixed(2) + " : 1";
-    $("lbl-tire-circ").textContent = getTireCircumferenceMeters().toFixed(3) + " m";
-    state.telemetry.speedMph = computeWheelSpeedMph(state.telemetry.rpm);
-    renderTelemetry();
-  }
-
-  function estimate26sSoc(volts) {
-    if (volts <= 78.0) return 0;
-    if (volts >= 109.2) return 100;
-    return Math.max(0, Math.min(100, Math.round(((volts - 78.0) / 31.2) * 100)));
-  }
-
-  function cToF(c) {
-    return Math.round((c * 9) / 5 + 32);
-  }
-
-  function appendLogLine(text) {
-    var ts = new Date().toTimeString().split(" ")[0];
-    state.hexLogLines.push("[" + ts + "] " + text);
-    if (state.hexLogLines.length > 150) state.hexLogLines.shift();
-    var logEl = $("ble-hex-log");
-    if (logEl) {
-      logEl.textContent = state.hexLogLines.join("\n");
-      logEl.scrollTop = logEl.scrollHeight;
+  function updateRatioBadge() {
+    var f = parseFloat(state.cfg.frontT) || 13;
+    var r = parseFloat(state.cfg.rearT) || 48;
+    var p = parseFloat(state.cfg.primary) || 1.0;
+    var ratio = (r / f) * p;
+    if ($("ratio-badge")) {
+      $("ratio-badge").textContent = "Final Ratio: " + ratio.toFixed(2) + ":1";
     }
+    return ratio;
   }
 
-  function formatBytesWithDiff(bytes, prevBytes) {
-    var hex = [];
-    var diffs = [];
-    for (var i = 0; i < bytes.length; i++) {
-      var h = bytes[i].toString(16).toUpperCase();
-      if (h.length < 2) h = "0" + h;
-      if (prevBytes && i < prevBytes.length && prevBytes[i] !== bytes[i]) {
-        var ph = prevBytes[i].toString(16).toUpperCase();
-        if (ph.length < 2) ph = "0" + ph;
-        hex.push("[" + h + "]");
-        diffs.push("B" + i + ":" + ph + "->" + h);
-      } else {
-        hex.push(h);
-      }
-    }
-    var line = "(" + bytes.length + "B): " + hex.join(" ");
-    if (diffs.length > 0 && diffs.length <= 12) line += " | d " + diffs.join(", ");
-    return line;
+  function rpmToSpeed(rpm) {
+    var ratio = updateRatioBadge();
+    var wheelRpm = rpm / ratio;
+    var circIn = Math.PI * (parseFloat(state.cfg.tireIn) || 25.5);
+    var mph = (wheelRpm * circIn * 60) / 63360;
+    return state.cfg.units === "kmh" ? mph * 1.60934 : mph;
   }
 
-  function appendHexLog(prefix, bytes, prevBytes) {
-    state.frameCount += 1;
-    $("lbl-frame-count").textContent = String(state.frameCount);
-    appendLogLine(prefix + " " + formatBytesWithDiff(bytes, prevBytes));
+  function voltsToSoc26S(v) {
+    if (v <= 78.0) return 0;
+    if (v >= 109.2) return 100;
+    if (v >= 106.2) return Math.round(92 + ((v - 106.2) / 3.0) * 8);
+    return Math.max(0, Math.min(100, Math.round(((v - 78.0) / 30.65) * 100)));
   }
 
-  function parseVtbFocPacket(dataView) {
-    var len = dataView.byteLength;
-    var bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, len);
-    appendHexLog("CTRL RX", bytes, state.lastCtrlBytes);
-    state.lastCtrlBytes = new Uint8Array(bytes);
-    if (len < 61) return;
-
+  function parseVtbPacket(bytes) {
+    if (bytes.length < 57) return;
     var sum = 0;
-    for (var i = 0; i < 56; i++) sum = (sum + bytes[i]) & 0xff;
+    for (var i = 0; i < 56; i++) {
+      sum = (sum + bytes[i]) & 0xff;
+    }
     if (sum !== bytes[56]) return;
 
-    var rawVolts = (bytes[8] << 8) | bytes[9];
-    if (rawVolts < 400 || rawVolts > 1300) rawVolts = (bytes[10] << 8) | bytes[11];
-    var volts = rawVolts / 10.0;
+    var rawV = ((bytes[2] << 8) | bytes[3]) / 10.0;
+    var rawPackA = ((bytes[16] << 8) | bytes[17]);
+    if (rawPackA > 32767) rawPackA -= 65536;
+    rawPackA = rawPackA / 10.0;
+    if (Math.abs(rawPackA) < 0.8) rawPackA = 0;
 
-    var rawBattAmps = dataView.getInt16(16, false) / 10.0;
-    var rawERpm = dataView.getUint16(18, false);
-    var phaseAmps = dataView.getInt16(20, false);
-    if (Math.abs(rawBattAmps) < 0.8 && rawERpm < 25) {
-      rawBattAmps = 0.0;
-      phaseAmps = 0;
-    }
+    var rawPhaseA = ((bytes[18] << 8) | bytes[19]);
+    if (rawPhaseA > 32767) rawPhaseA -= 65536;
+    rawPhaseA = rawPhaseA / 10.0;
 
-    var polePairs = Math.max(1, Number(state.config.polePairs) || 4);
-    var mechRpm = Math.round(rawERpm / polePairs);
-    var pitchDeg = dataView.getInt16(38, false);
-    if (Math.abs(pitchDeg) > 180) pitchDeg = Math.round(pitchDeg / 10);
+    var eRpm = (bytes[20] << 24) | (bytes[21] << 16) | (bytes[22] << 8) | bytes[23];
+    var poles = parseInt(state.cfg.poles, 10) || 4;
+    var mechRpm = Math.max(0, eRpm / poles);
 
-    var modeMap = { 0: "EASYGO", 1: "ECO", 2: "SPORT", 3: "RACE", 4: "BOOST" };
-    var t = state.telemetry;
-    t.volts = volts;
-    t.battAmps = rawBattAmps;
-    t.phaseAmps = phaseAmps;
-    t.kw = Math.max(0, (volts * rawBattAmps) / 1000.0);
-    t.rpm = mechRpm;
-    t.speedMph = computeWheelSpeedMph(mechRpm);
-    t.pitchDeg = pitchDeg;
-    t.wheelieActive = Boolean((bytes[6] & 0x20) || bytes[7] === 1);
-    t.rideMode = modeMap[bytes[46]] || "MODE " + bytes[46];
-    t.ctrlTempF = cToF(bytes[48] - 66);
-    t.motorTempF = cToF(bytes[50] - 66);
-    t.socPct = (t.bmsConnected && typeof t.bmsSocPct === "number") ? t.bmsSocPct : estimate26sSoc(volts);
+    var pitchRaw = (bytes[38] << 8) | bytes[39];
+    if (pitchRaw > 32767) pitchRaw -= 65536;
 
-    accumulateTripDistance(t.speedMph);
-    renderTelemetry();
+    var modes = { 0: "EASYGO", 1: "ECO", 2: "SPORT", 3: "RACE", 4: "BOOST" };
+    var modeName = modes[bytes[46]] || ("MODE " + bytes[46]);
+
+    var cTempC = bytes[48] - 66;
+    var mTempC = bytes[50] - 66;
+
+    state.telem.volts = rawV;
+    state.telem.soc = voltsToSoc26S(rawV);
+    state.telem.packAmps = rawPackA;
+    state.telem.phaseAmps = rawPhaseA;
+    state.telem.kw = (rawV * rawPackA) / 1000.0;
+    state.telem.speed = rpmToSpeed(mechRpm);
+    state.telem.pitch = Math.round(pitchRaw / 10);
+    state.telem.mode = modeName;
+    state.telem.ctrlTemp = Math.round((cTempC * 9) / 5 + 32);
+    state.telem.motTemp = Math.round((mTempC * 9) / 5 + 32);
   }
 
-  function parsePegasusBmsPacket(dataView) {
-    var len = dataView.byteLength;
-    var bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, len);
-    appendHexLog("BMS RX", bytes, state.lastBmsBytes);
-    state.lastBmsBytes = new Uint8Array(bytes);
-
-    var t = state.telemetry;
-    t.bmsConnected = true;
-
-    if (len >= 24 && bytes[0] === 0xdd && bytes[1] === 0x03) {
-      var packVolts = ((bytes[4] << 8) | bytes[5]) / 100.0;
-      var packCurrent = dataView.getInt16(6, false) / 100.0;
-      var soc = bytes[23];
-      if (packVolts > 50 && packVolts < 130) t.volts = packVolts;
-      if (Math.abs(packCurrent) < 500) t.battAmps = packCurrent;
-      if (soc >= 0 && soc <= 100) {
-        t.bmsSocPct = soc;
-        t.socPct = soc;
-      }
-      t.bmsCycles = (bytes[12] << 8) | bytes[13];
-      if (len >= 29) {
-        var tempC = (((bytes[27] << 8) | bytes[28]) - 2731) / 10.0;
-        if (tempC > -40 && tempC < 150) t.bmsMosTempF = cToF(tempC);
+  function formatHexDiff(bytes, prev) {
+    var parts = [];
+    var diffs = [];
+    for (var i = 0; i < bytes.length; i++) {
+      var h = ("0" + bytes[i].toString(16).toUpperCase()).slice(-2);
+      if (prev && prev.length === bytes.length && prev[i] !== bytes[i]) {
+        parts.push("[" + h + "]");
+        var ph = ("0" + prev[i].toString(16).toUpperCase()).slice(-2);
+        diffs.push("B" + i + ":" + ph + "->" + h);
+      } else {
+        parts.push(h);
       }
     }
-    renderTelemetry();
+    return parts.join(" ") + (diffs.length ? " | d: " + diffs.slice(0, 6).join(", ") : "");
   }
 
-  function accumulateTripDistance(speedMph) {
-    var now = Date.now();
-    if (state.lastDistanceTs && speedMph > 0.4) {
-      var dtHours = (now - state.lastDistanceTs) / 3600000;
-      if (dtHours > 0 && dtHours < 0.05) state.tripMiles += speedMph * dtHours;
-    }
-    state.lastDistanceTs = now;
-  }
-
-  function renderTelemetry() {
-    var t = state.telemetry;
-    var isKmh = state.config.units === "kmh";
-    var dispSpeed = isKmh ? t.speedMph * 1.60934 : t.speedMph;
-    var dispTrip = isKmh ? state.tripMiles * 1.60934 : state.tripMiles;
-
-    $("hud-speed").textContent = String(Math.round(dispSpeed));
-    $("hud-speed-unit").textContent = isKmh ? "KM/H" : "MPH";
-    $("hud-batt").innerHTML = (typeof t.socPct === "number" ? t.socPct : "--") + "<small>%</small>";
-    $("hud-trip").textContent = dispTrip.toFixed(1);
-    $("hud-trip-unit").textContent = isKmh ? "KM" : "MI";
-
-    $("val-volts").textContent = t.volts.toFixed(1) + " V";
-    $("val-batt-amps").textContent = t.battAmps.toFixed(1) + " A";
-    $("val-phase-amps").textContent = Math.round(t.phaseAmps) + " A";
-    $("val-kw").textContent = t.kw.toFixed(1) + " kW";
-    $("val-rpm").textContent = String(t.rpm);
-    $("val-mode").textContent = t.rideMode;
-    $("val-ctrl-temp").textContent = t.ctrlTempF !== null ? t.ctrlTempF + " F" : "-- F";
-    $("val-motor-temp").textContent = t.motorTempF !== null ? t.motorTempF + " F" : "-- F";
-    $("val-pitch").textContent = t.pitchDeg + " deg (" + (t.wheelieActive ? "ON" : "OFF") + ")";
-    $("val-bms-delta").textContent = t.bmsCellDeltaMv !== null ? t.bmsCellDeltaMv + " mV" : "-- mV";
-    $("val-bms-temp").textContent = t.bmsMosTempF !== null ? t.bmsMosTempF + " F" : "-- F";
-    $("val-bms-cycles").textContent = t.bmsCycles !== null ? String(t.bmsCycles) : "--";
-  }
-
-  var COMMON_BLE_SERVICES = [
-    0xffe0, 0xffe5, 0xfff0, 0xff00, 0x1800, 0x1801, 0x180a, 0x180f,
-    "0000ffe0-0000-1000-8000-00805f9b34fb",
-    "0000ffe5-0000-1000-8000-00805f9b34fb",
-    "0000fff0-0000-1000-8000-00805f9b34fb",
-    "0000ff00-0000-1000-8000-00805f9b34fb",
-    "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
-    "0000ae30-0000-1000-8000-00805f9b34fb",
-    "0000fee7-0000-1000-8000-00805f9b34fb"
-  ];
-
-  function describeCharProps(p) {
-    var list = [];
-    if (p.read) list.push("R");
-    if (p.write) list.push("W");
-    if (p.writeWithoutResponse) list.push("WNR");
-    if (p.notify) list.push("N");
-    if (p.indicate) list.push("I");
-    return list.join("/");
-  }
-
-  function subscribeNotifyList(list, idx, handlerFn, prefix) {
-    if (idx >= list.length) return Promise.resolve();
-    var c = list[idx];
-    return c.startNotifications().then(function () {
-      c.addEventListener("characteristicvaluechanged", function (ev) {
-        handlerFn(ev.target.value);
-      });
-      appendLogLine("  SUBSCRIBED " + prefix + ": " + c.uuid);
-      return subscribeNotifyList(list, idx + 1, handlerFn, prefix);
-    }).catch(function () {
-      return subscribeNotifyList(list, idx + 1, handlerFn, prefix);
-    });
-  }
-
-  function scanServices(services, idx, notifyChars, writeHolder) {
-    if (idx >= services.length) return Promise.resolve();
-    var svc = services[idx];
-    appendLogLine("  SVC: " + svc.uuid);
-    return svc.getCharacteristics().then(function (chars) {
-      for (var j = 0; j < chars.length; j++) {
-        var c = chars[j];
-        appendLogLine("    CHAR: " + c.uuid + " [" + describeCharProps(c.properties) + "]");
-        if (c.properties.notify || c.properties.indicate) notifyChars.push(c);
-        if ((c.properties.writeWithoutResponse || c.properties.write) && !writeHolder.char) {
-          writeHolder.char = c;
-        }
-      }
-      return scanServices(services, idx + 1, notifyChars, writeHolder);
-    });
-  }
-
-  function connectBleRole(role) {
+  function connectBle(target) {
     if (!navigator.bluetooth) {
-      alert("Web Bluetooth not available. Use Bluefy on iPhone or Chrome on Android.");
+      alert("Web Bluetooth not available in this browser.");
       return;
     }
-
-    var selectedDevice = null;
-    var devName = "BLE Device";
-    var notifyChars = [];
-    var writeHolder = { char: null };
+    var slot = target === "ctrl" ? state.bleCtrl : state.bleBms;
+    var label = target === "ctrl" ? "CTRL" : "BMS";
+    logLine(label + ": Opening BLE picker...");
 
     navigator.bluetooth.requestDevice({
       acceptAllDevices: true,
-      optionalServices: COMMON_BLE_SERVICES
+      optionalServices: [
+        "0000ffe0-0000-1000-8000-00805f9b34fb",
+        "0000ff00-0000-1000-8000-00805f9b34fb",
+        "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+        "0000180f-0000-1000-8000-00805f9b34fb"
+      ]
     }).then(function (device) {
-      selectedDevice = device;
-      devName = device.name || "Unnamed BLE";
-      appendLogLine(role.toUpperCase() + " CONNECTING -> " + devName);
+      slot.device = device;
+      slot.writeChars = [];
+      logLine(label + ": Selected " + (device.name || device.id));
+      device.addEventListener("gattserverdisconnected", function () {
+        logLine(label + ": Disconnected.");
+        updateBleBadges();
+      });
       return device.gatt.connect();
     }).then(function (server) {
+      slot.server = server;
+      updateBleBadges();
+      logLine(label + ": Connected. Discovering services...");
       return server.getPrimaryServices();
     }).then(function (services) {
-      return scanServices(services, 0, notifyChars, writeHolder);
-    }).then(function () {
-      var primaryNotify = notifyChars.length > 0 ? notifyChars[0] : null;
-      if (role === "ctrl") {
-        state.ctrlDevice = selectedDevice;
-        state.ctrlNotifyChar = primaryNotify;
-        state.ctrlWriteChar = writeHolder.char;
-        $("pill-ctrl").textContent = "CTRL: ON";
-        $("pill-ctrl").className = "status-pill online";
-
-        selectedDevice.addEventListener("gattserverdisconnected", function () {
-          appendLogLine("CTRL DISCONNECTED");
-          $("pill-ctrl").textContent = "CTRL: OFF";
-          $("pill-ctrl").className = "status-pill offline";
-          state.ctrlNotifyChar = null;
-          state.ctrlWriteChar = null;
+      var chain = Promise.resolve();
+      services.forEach(function (svc) {
+        chain = chain.then(function () {
+          logLine(label + " SVC: " + svc.uuid);
+          return svc.getCharacteristics().then(function (chars) {
+            chars.forEach(function (ch) {
+              var p = ch.properties;
+              var flags = [];
+              if (p.read) flags.push("R");
+              if (p.write) flags.push("W");
+              if (p.writeWithoutResponse) flags.push("WNR");
+              if (p.notify) flags.push("N");
+              if (p.indicate) flags.push("I");
+              logLine("  CHR " + ch.uuid + " [" + flags.join("/") + "]");
+              if (p.write || p.writeWithoutResponse) {
+                slot.writeChars.push(ch);
+              }
+              if (p.notify || p.indicate) {
+                ch.startNotifications().then(function () {
+                  ch.addEventListener("characteristicvaluechanged", function (ev) {
+                    var dv = ev.target.value;
+                    var arr = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+                    logLine(label + " RX (" + arr.length + "B): " + formatHexDiff(arr, slot.lastBytes));
+                    slot.lastBytes = arr.slice();
+                    if (target === "ctrl") {
+                      parseVtbPacket(arr);
+                    } else if (arr.length >= 6 && arr[0] === 0xdd) {
+                      var bSoc = arr[23];
+                      if (bSoc >= 0 && bSoc <= 100) state.telem.bmsSoc = bSoc;
+                    }
+                  });
+                }).catch(function () {});
+              }
+            });
+          });
         });
-        return subscribeNotifyList(notifyChars, 0, parseVtbFocPacket, "CTRL");
-      } else {
-        state.bmsDevice = selectedDevice;
-        state.bmsNotifyChar = primaryNotify;
-        state.bmsWriteChar = writeHolder.char;
-        state.telemetry.bmsConnected = true;
-        $("pill-bms").textContent = "BMS: ON";
-        $("pill-bms").className = "status-pill online";
-
-        selectedDevice.addEventListener("gattserverdisconnected", function () {
-          appendLogLine("BMS DISCONNECTED");
-          state.telemetry.bmsConnected = false;
-          $("pill-bms").textContent = "BMS: OFF";
-          $("pill-bms").className = "status-pill offline";
-          state.bmsNotifyChar = null;
-          state.bmsWriteChar = null;
-        });
-        return subscribeNotifyList(notifyChars, 0, parsePegasusBmsPacket, "BMS");
-      }
+      });
+      return chain;
     }).catch(function (err) {
-      if (err && err.name !== "NotFoundError") {
-        appendLogLine(role.toUpperCase() + " ERROR: " + (err.message || String(err)));
-        alert("BLE Error: " + (err.message || String(err)));
-      }
+      logLine(label + " ERR: " + (err && err.message ? err.message : err));
     });
   }
 
-  function sendInjectedHex() {
-    if (!state.writesArmed) {
+  function updateBleBadges() {
+    var cOn = state.bleCtrl.device && state.bleCtrl.device.gatt && state.bleCtrl.device.gatt.connected;
+    var bOn = state.bleBms.device && state.bleBms.device.gatt && state.bleBms.device.gatt.connected;
+    if ($("pill-ctrl")) {
+      $("pill-ctrl").textContent = cOn ? "CTRL: ON" : "CTRL: OFF";
+      $("pill-ctrl").classList.toggle("online", !!cOn);
+    }
+    if ($("pill-bms")) {
+      $("pill-bms").textContent = bOn ? "BMS: ON" : "BMS: OFF";
+      $("pill-bms").classList.toggle("online", !!bOn);
+    }
+  }
+
+  function sendHexPacket() {
+    if (!state.txArmed) {
       alert("Arm BLE Writes first.");
       return;
     }
-    var raw = $("tx-hex-input").value.trim();
-    if (!raw) return;
-
-    var tokens = raw.split(/[\s,]+/).filter(Boolean);
-    var bytes = new Uint8Array(tokens.length);
-    for (var i = 0; i < tokens.length; i++) {
-      var val = parseInt(tokens[i], 16);
-      if (isNaN(val) || val < 0 || val > 255) {
-        alert("Invalid hex byte: " + tokens[i]);
-        return;
-      }
-      bytes[i] = val;
-    }
-
-    var target = $("tx-target").value;
-    var charObj = target === "bms" ? state.bmsWriteChar : state.ctrlWriteChar;
-    if (!charObj) {
-      alert("Target BLE device not connected or has no writable characteristic.");
+    var target = $("tx-target") ? $("tx-target").value : "ctrl";
+    var slot = target === "ctrl" ? state.bleCtrl : state.bleBms;
+    if (!slot.writeChars.length) {
+      alert("No writable characteristic found on " + target.toUpperCase());
       return;
     }
-
-    var writeType = $("tx-write-type").value;
-    var p = (writeType === "withoutResponse" && charObj.properties.writeWithoutResponse)
-      ? charObj.writeValueWithoutResponse(bytes)
-      : charObj.writeValue(bytes);
-
-    p.then(function () {
-      appendHexLog(target.toUpperCase() + " TX", bytes, null);
+    var raw = ($("tx-hex-input").value || "").replace(/[^0-9a-fA-F]/g, "");
+    if (!raw || raw.length % 2 !== 0) {
+      alert("Enter valid hex pairs (e.g. A5 5A 01 02).");
+      return;
+    }
+    var bytes = new Uint8Array(raw.length / 2);
+    for (var i = 0; i < raw.length; i += 2) {
+      bytes[i / 2] = parseInt(raw.substr(i, 2), 16);
+    }
+    var ch = slot.writeChars[0];
+    var op = ch.properties.writeWithoutResponse ? ch.writeValueWithoutResponse(bytes) : ch.writeValue(bytes);
+    op.then(function () {
+      logLine(target.toUpperCase() + " TX OK: " + raw.match(/.{1,2}/g).join(" ").toUpperCase());
     }).catch(function (e) {
-      appendLogLine("TX ERROR: " + (e && e.message ? e.message : String(e)));
+      logLine(target.toUpperCase() + " TX ERR: " + e.message);
     });
   }
 
-  function toggleDemoMode() {
-    if (state.demoActive) {
-      clearInterval(state.demoTimer);
-      state.demoActive = false;
-      $("btn-demo-mode").textContent = "Start Bench Demo";
-      $("pill-ctrl").textContent = "CTRL: OFF";
-      $("pill-ctrl").className = "status-pill offline";
-      $("pill-bms").textContent = "BMS: OFF";
-      $("pill-bms").className = "status-pill offline";
-      return;
+  function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    if (state.camStream) {
+      state.camStream.getTracks().forEach(function (t) { t.stop(); });
+      state.camStream = null;
     }
-
-    state.demoActive = true;
-    state.lastDistanceTs = Date.now();
-    $("btn-demo-mode").textContent = "Stop Bench Demo";
-    $("pill-ctrl").textContent = "CTRL: DEMO";
-    $("pill-ctrl").className = "status-pill demo";
-    $("pill-bms").textContent = "BMS: DEMO";
-    $("pill-bms").className = "status-pill demo";
-
-    state.demoTimer = setInterval(function () {
-      state.demoTick += 1;
-      var wave = (Math.sin(state.demoTick * 0.14) + 1) / 2;
-      var rpm = Math.round(1200 + wave * 7400);
-      var volts = 106.2 - wave * 2.4;
-      var battAmps = Math.round((18 + wave * 265) * 10) / 10;
-
-      var t = state.telemetry;
-      t.volts = volts;
-      t.battAmps = battAmps;
-      t.phaseAmps = Math.round(battAmps * 2.2);
-      t.kw = (volts * battAmps) / 1000.0;
-      t.rpm = rpm;
-      t.speedMph = computeWheelSpeedMph(rpm);
-      t.bmsConnected = true;
-      t.bmsSocPct = 92;
-      t.socPct = 92;
-      t.ctrlTempF = Math.round(98 + wave * 34);
-      t.motorTempF = Math.round(112 + wave * 48);
-      t.pitchDeg = Math.round(wave * 24);
-      t.wheelieActive = t.pitchDeg > 16;
-      t.rideMode = wave > 0.72 ? "BOOST" : wave > 0.4 ? "RACE" : "SPORT";
-      t.bmsCellDeltaMv = 11;
-      t.bmsMosTempF = 94;
-      t.bmsCycles = 18;
-
-      accumulateTripDistance(t.speedMph);
-      renderTelemetry();
-    }, 250);
-  }
-
-  function getTileConfig() {
-    var style = state.config.mapStyle;
-    var key = (state.config.mapApiKey || "").trim();
-    var customUrl = (state.config.mapCustomUrl || "").trim();
-
-    if (style === "mapbox-dark") {
-      return {
-        url: "https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/512/{z}/{x}/{y}@2x?access_token=" + encodeURIComponent(key),
-        maxZoom: 20,
-        tileSize: 512,
-        zoomOffset: -1
-      };
-    }
-    if (style === "mapbox-sat") {
-      return {
-        url: "https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/512/{z}/{x}/{y}@2x?access_token=" + encodeURIComponent(key),
-        maxZoom: 20,
-        tileSize: 512,
-        zoomOffset: -1
-      };
-    }
-    if (style === "stadia-dark") {
-      return {
-        url: "https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=" + encodeURIComponent(key),
-        maxZoom: 20
-      };
-    }
-    if (style === "custom" && customUrl) {
-      return { url: customUrl.replace("{apikey}", encodeURIComponent(key)), maxZoom: 20 };
-    }
-    if (style === "satellite") {
-      return {
-        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        maxZoom: 19
-      };
-    }
-    if (style === "street") {
-      return { url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", maxZoom: 19 };
-    }
-    return {
-      url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-      refUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-      maxZoom: 16
-    };
-  }
-
-  function loadGoogleMapsSdk(apiKey) {
-    return new Promise(function (resolve, reject) {
-      if (window.google && window.google.maps && googleScriptLoadedKey === apiKey) {
-        resolve();
-        return;
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: state.camFacing },
+      audio: false
+    }).then(function (stream) {
+      state.camStream = stream;
+      var vid = $("cam-video");
+      if (vid) {
+        vid.srcObject = stream;
+        vid.play().catch(function () {});
       }
-      var existing = document.getElementById("gmaps-sdk-script");
-      if (existing) existing.remove();
-      var cbName = "__vtbGmapsReady_" + Date.now();
-      window[cbName] = function () {
-        googleScriptLoadedKey = apiKey;
-        delete window[cbName];
-        resolve();
-      };
-      var s = document.createElement("script");
-      s.id = "gmaps-sdk-script";
-      s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(apiKey) + "&callback=" + cbName;
-      s.async = true;
-      s.onerror = function () {
-        reject(new Error("Failed to load Google Maps API script."));
-      };
-      document.head.appendChild(s);
+    }).catch(function (e) {
+      logLine("CAM ERR: " + e.message);
     });
   }
 
-  function initOrUpdateGoogleMap(isHybrid) {
-    var key = (state.config.mapApiKey || "").trim();
-    if (!key) {
-      alert("Enter your Google Maps API Key first.");
-      return Promise.resolve(false);
+  function drawRacingOverlay() {
+    var canvas = $("hud-canvas");
+    var vid = $("cam-video");
+    if (!canvas) return;
+    var rect = canvas.getBoundingClientRect();
+    if (rect.width > 10 && rect.height > 10) {
+      if (canvas.width !== Math.round(rect.width) || canvas.height !== Math.round(rect.height)) {
+        canvas.width = Math.round(rect.width);
+        canvas.height = Math.round(rect.height);
+      }
     }
-    return loadGoogleMapsSdk(key).then(function () {
-      usingGoogleEngine = true;
-      $("map").classList.add("hidden");
-      $("google-map").classList.remove("hidden");
+    var ctx = canvas.getContext("2d");
+    var w = canvas.width;
+    var h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
 
-      var startCenter = state.routeCoords.length
-        ? { lat: state.routeCoords[state.routeCoords.length - 1][0], lng: state.routeCoords[state.routeCoords.length - 1][1] }
-        : { lat: 38.2431, lng: -93.3824 };
+    if (vid && vid.readyState >= 2) {
+      var vw = vid.videoWidth || w;
+      var vh = vid.videoHeight || h;
+      var scale = Math.max(w / vw, h / vh);
+      var dw = vw * scale;
+      var dh = vh * scale;
+      ctx.drawImage(vid, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    } else {
+      ctx.fillStyle = "#080d14";
+      ctx.fillRect(0, 0, w, h);
+    }
 
-      var mapOpts = {
-        center: startCenter,
-        zoom: 16,
-        disableDefaultUI: true,
-        mapTypeId: isHybrid ? "hybrid" : "roadmap",
-        styles: isHybrid ? [] : GOOGLE_DARK_STYLES
-      };
+    var rightInset = 76;
+    var leftInset = state.viewMode === "mode-full-cam" ? 76 : 10;
+    var usableW = Math.max(160, w - leftInset - rightInset);
+    var cx = leftInset + usableW / 2;
 
-      if (!googleMap) {
-        googleMap = new window.google.maps.Map($("google-map"), mapOpts);
-        googlePolyline = new window.google.maps.Polyline({
-          path: state.routeCoords.map(function (c) { return { lat: c[0], lng: c[1] }; }),
-          geodesic: true,
-          strokeColor: "#00e5ff",
-          strokeOpacity: 0.95,
-          strokeWeight: 5,
-          map: googleMap
-        });
-        googleMarker = new window.google.maps.Marker({
-          position: startCenter,
-          map: googleMap,
-          icon: {
-            path: window.google.maps.SymbolPath.CIRCLE,
-            scale: 8,
-            fillColor: "#00e676",
-            fillOpacity: 1,
-            strokeColor: "#ffffff",
-            strokeWeight: 2
-          }
-        });
+    ctx.fillStyle = "rgba(7, 11, 17, 0.72)";
+    ctx.fillRect(leftInset, 8, usableW, 26);
+    ctx.font = "700 11px -apple-system, sans-serif";
+    ctx.fillStyle = "#00e5ff";
+    ctx.textAlign = "center";
+    var topTxt = "VTB MAX • " + state.telem.mode + " • " + state.telem.volts.toFixed(1) + "V";
+    ctx.fillText(topTxt, cx, 25);
+
+    var battPct = state.telem.bmsSoc !== null ? state.telem.bmsSoc : state.telem.soc;
+    var battStr = battPct !== null ? battPct + "%" : "--%";
+    var cells = [
+      { k: "SPEED", v: Math.round(state.telem.speed) + " " + state.cfg.units.toUpperCase() },
+      { k: "POWER", v: state.telem.kw.toFixed(1) + " kW" },
+      { k: "PACK/PH", v: Math.round(state.telem.packAmps) + "A / " + Math.round(state.telem.phaseAmps) + "A" },
+      { k: "BATTERY", v: battStr },
+      { k: "CTRL/MOT", v: state.telem.ctrlTemp + "F / " + state.telem.motTemp + "F" },
+      { k: "PITCH", v: state.telem.pitch + " deg" }
+    ];
+
+    var isSplit = usableW < 420;
+    var barH = isSplit ? 64 : 38;
+    var barY = h - barH - 8;
+    ctx.fillStyle = "rgba(7, 11, 17, 0.78)";
+    ctx.fillRect(leftInset, barY, usableW, barH);
+
+    var cols = isSplit ? 3 : 6;
+    var colW = usableW / cols;
+    for (var i = 0; i < cells.length; i++) {
+      var col = i % cols;
+      var row = Math.floor(i / cols);
+      var x = leftInset + col * colW + colW / 2;
+      var y = barY + (isSplit ? row * 30 + 13 : 14);
+      ctx.font = "700 9px -apple-system, sans-serif";
+      ctx.fillStyle = "#8a9bb2";
+      ctx.fillText(cells[i].k, x, y);
+      ctx.font = "800 12px -apple-system, sans-serif";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(cells[i].v, x, y + 14);
+    }
+
+    requestAnimationFrame(drawRacingOverlay);
+  }
+
+  function showVideoModal(blob, ext) {
+    var old = $("vtb-video-modal");
+    if (old) old.remove();
+
+    var url = URL.createObjectURL(blob);
+    var fileName = "vtb-racing-" + Date.now() + "." + ext;
+
+    var modal = document.createElement("div");
+    modal.id = "vtb-video-modal";
+    modal.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(5,8,13,0.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:12px;";
+
+    var title = document.createElement("div");
+    title.textContent = "Recording Ready (" + (blob.size / (1024 * 1024)).toFixed(1) + " MB)";
+    title.style.cssText = "color:#00e5ff;font-weight:800;font-size:15px;";
+
+    var vid = document.createElement("video");
+    vid.src = url;
+    vid.controls = true;
+    vid.playsInline = true;
+    vid.style.cssText = "max-width:82%;max-height:58vh;border:1px solid #00e5ff;border-radius:10px;background:#000;";
+
+    var row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;justify-content:center;";
+
+    var saveBtn = document.createElement("button");
+    saveBtn.textContent = "Save / Share Video";
+    saveBtn.style.cssText = "background:#00e5ff;color:#05080d;border:none;border-radius:8px;padding:10px 16px;font-weight:800;font-size:13px;cursor:pointer;";
+    saveBtn.onclick = function () {
+      var file = new File([blob], fileName, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: "VTB Racing HUD" }).catch(function () {});
       } else {
-        googleMap.setOptions(mapOpts);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
       }
-      return true;
-    }).catch(function (e) {
-      alert(e && e.message ? e.message : String(e));
-      return false;
-    });
+    };
+
+    var closeBtn = document.createElement("button");
+    closeBtn.textContent = "Close";
+    closeBtn.style.cssText = "background:#1e293b;color:#fff;border:1px solid #334155;border-radius:8px;padding:10px 16px;font-weight:700;font-size:13px;cursor:pointer;";
+    closeBtn.onclick = function () {
+      URL.revokeObjectURL(url);
+      modal.remove();
+    };
+
+    row.appendChild(saveBtn);
+    row.appendChild(closeBtn);
+    modal.appendChild(title);
+    modal.appendChild(vid);
+    modal.appendChild(row);
+    document.body.appendChild(modal);
   }
 
-  function applyMapLayer() {
-    var style = state.config.mapStyle;
-    var key = (state.config.mapApiKey || "").trim();
-
-    if (style === "google-dark" || style === "google-hybrid") {
-      return initOrUpdateGoogleMap(style === "google-hybrid");
-    }
-    if ((style === "mapbox-dark" || style === "mapbox-sat" || style === "stadia-dark") && !key) {
-      alert("Enter your API key first.");
-      return Promise.resolve(false);
-    }
-
-    usingGoogleEngine = false;
-    $("google-map").classList.add("hidden");
-    $("map").classList.remove("hidden");
-
-    if (!leafletMap) return Promise.resolve(false);
-    if (activeTileLayer) leafletMap.removeLayer(activeTileLayer);
-    if (activeRefLayer) leafletMap.removeLayer(activeRefLayer);
-
-    var cfg = getTileConfig();
-    var opts = { maxZoom: cfg.maxZoom };
-    if (cfg.tileSize) {
-      opts.tileSize = cfg.tileSize;
-      opts.zoomOffset = cfg.zoomOffset || 0;
-    }
-    activeTileLayer = L.tileLayer(cfg.url, opts).addTo(leafletMap);
-    if (cfg.refUrl) {
-      activeRefLayer = L.tileLayer(cfg.refUrl, { maxZoom: cfg.maxZoom }).addTo(leafletMap);
-    }
-    setTimeout(function () {
-      leafletMap.invalidateSize();
-    }, 60);
-    return Promise.resolve(true);
-  }
-
-  function refreshActiveMapSize() {
-    if (usingGoogleEngine && googleMap && window.google) {
-      window.google.maps.event.trigger(googleMap, "resize");
-      if (state.lastGpsLatLng) {
-        googleMap.panTo({ lat: state.lastGpsLatLng[0], lng: state.lastGpsLatLng[1] });
+  function toggleRecord() {
+    var btn = $("btn-record");
+    var pill = $("rec-pill");
+    if (state.isRecording) {
+      state.isRecording = false;
+      if (btn) btn.classList.remove("recording");
+      if (btn) btn.textContent = "● REC";
+      if (pill) pill.classList.add("hidden");
+      if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
+        state.mediaRecorder.stop();
       }
-    } else if (leafletMap) {
-      leafletMap.invalidateSize();
+      return;
+    }
+
+    var canvas = $("hud-canvas");
+    if (!canvas || !canvas.captureStream) {
+      alert("Canvas recording not supported on this browser.");
+      return;
+    }
+    var stream = canvas.captureStream(30);
+    var mime = "";
+    var ext = "webm";
+    if (window.MediaRecorder) {
+      if (MediaRecorder.isTypeSupported("video/mp4")) {
+        mime = "video/mp4";
+        ext = "mp4";
+      } else if (MediaRecorder.isTypeSupported("video/webm;codecs=vp9")) {
+        mime = "video/webm;codecs=vp9";
+      } else if (MediaRecorder.isTypeSupported("video/webm")) {
+        mime = "video/webm";
+      }
+    }
+    try {
+      state.recChunks = [];
+      state.mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      state.mediaRecorder.ondataavailable = function (e) {
+        if (e.data && e.data.size > 0) state.recChunks.push(e.data);
+      };
+      state.mediaRecorder.onstop = function () {
+        var blob = new Blob(state.recChunks, { type: mime || "video/mp4" });
+        showVideoModal(blob, ext);
+      };
+      state.mediaRecorder.start(500);
+      state.isRecording = true;
+      state.recStart = Date.now();
+      if (btn) {
+        btn.classList.add("recording");
+        btn.textContent = "■ STOP";
+      }
+      if (pill) pill.classList.remove("hidden");
+    } catch (e) {
+      alert("Record error: " + e.message);
     }
   }
 
   function initMap() {
-    if (typeof L !== "undefined") {
-      var startCenter = state.routeCoords.length
-        ? state.routeCoords[state.routeCoords.length - 1]
-        : [38.2431, -93.3824];
+    if (!window.L || !$("leaflet-map")) return;
+    state.gps.map = L.map("leaflet-map", {
+      zoomControl: false,
+      attributionControl: false
+    }).setView([38.2431, -93.3821], 15);
 
-      leafletMap = L.map("map", {
-        center: startCenter,
-        zoom: 15,
-        zoomControl: false,
-        attributionControl: false
-      });
-
-      leafletPolyline = L.polyline(state.routeCoords, {
-        color: "#00e5ff",
-        weight: 5,
-        opacity: 0.95
-      }).addTo(leafletMap);
-
-      leafletMarker = L.circleMarker(startCenter, {
-        radius: 8,
-        color: "#ffffff",
-        weight: 2,
-        fillColor: "#00e676",
-        fillOpacity: 1
-      }).addTo(leafletMap);
-    }
     applyMapLayer();
-    startGpsWatch();
-  }
 
-  function haversineMiles(lat1, lon1, lat2, lon2) {
-    var R = 3958.8;
-    var dLat = ((lat2 - lat1) * Math.PI) / 180;
-    var dLon = ((lon2 - lon1) * Math.PI) / 180;
-    var a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos((lat1 * Math.PI) / 180) *
-        Math.cos((lat2 * Math.PI) / 180) *
-        Math.sin(dLon / 2) *
-        Math.sin(dLon / 2);
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  }
+    state.gps.poly = L.polyline([], { color: "#00e5ff", weight: 4 }).addTo(state.gps.map);
+    state.gps.marker = L.circleMarker([38.2431, -93.3821], {
+      radius: 7,
+      fillColor: "#00e676",
+      color: "#ffffff",
+      weight: 2,
+      fillOpacity: 1
+    }).addTo(state.gps.map);
 
-  function syncRouteToMaps(ll) {
-    if (leafletMarker) leafletMarker.setLatLng(ll);
-    if (leafletMap && !usingGoogleEngine) leafletMap.panTo(ll, { animate: true });
-    if (leafletPolyline) leafletPolyline.setLatLngs(state.routeCoords);
-
-    if (googleMap && googleMarker && googlePolyline) {
-      var gPt = { lat: ll[0], lng: ll[1] };
-      googleMarker.setPosition(gPt);
-      if (usingGoogleEngine) googleMap.panTo(gPt);
-      googlePolyline.setPath(
-        state.routeCoords.map(function (c) { return { lat: c[0], lng: c[1] }; })
-      );
-    }
-  }
-
-  function startGpsWatch() {
-    if (!navigator.geolocation) {
-      $("pill-gps").textContent = "GPS: N/A";
-      return;
-    }
-
-    state.gpsWatchId = navigator.geolocation.watchPosition(
-      function (pos) {
-        $("pill-gps").textContent = "GPS: LOCK";
-        $("pill-gps").className = "status-pill online";
-
+    if (navigator.geolocation) {
+      navigator.geolocation.watchPosition(function (pos) {
+        if ($("pill-gps")) {
+          $("pill-gps").textContent = "GPS: LOCK";
+          $("pill-gps").classList.add("online");
+        }
         var lat = pos.coords.latitude;
         var lng = pos.coords.longitude;
         var ll = [lat, lng];
-
-        if (!state.ctrlNotifyChar && !state.demoActive && typeof pos.coords.speed === "number" && pos.coords.speed >= 0) {
-          state.telemetry.speedMph = pos.coords.speed * 2.23694;
-          renderTelemetry();
-        }
-
-        if (!state.gpsPaused) {
-          if (state.lastGpsLatLng) {
-            var d = haversineMiles(state.lastGpsLatLng[0], state.lastGpsLatLng[1], lat, lng);
-            if (d > 0.002 && d < 1.0) {
-              if (!state.ctrlNotifyChar && !state.demoActive) {
-                state.tripMiles += d;
-                renderTelemetry();
-              }
-              state.routeCoords.push(ll);
-              saveState();
+        state.gps.marker.setLatLng(ll);
+        state.gps.map.panTo(ll, { animate: false });
+        if (!state.gps.paused) {
+          if (state.gps.lastLatLng) {
+            var dMeters = state.gps.map.distance(state.gps.lastLatLng, ll);
+            if (dMeters > 2) {
+              var add = state.cfg.units === "kmh" ? dMeters / 1000 : dMeters / 1609.344;
+              state.telem.tripMi += add;
+              state.gps.coords.push(ll);
+              state.gps.poly.setLatLngs(state.gps.coords);
+              state.gps.lastLatLng = ll;
             }
           } else {
-            state.routeCoords.push(ll);
+            state.gps.lastLatLng = ll;
+            state.gps.coords.push(ll);
           }
-          state.lastGpsLatLng = ll;
         }
-        syncRouteToMaps(ll);
-      },
-      function () {
-        $("pill-gps").textContent = "GPS: OFF";
-        $("pill-gps").className = "status-pill offline";
-      },
-      { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
-    );
+      }, function () {}, { enableHighAccuracy: true, maximumAge: 2000 });
+    }
   }
 
-  function exportGpx() {
-    if (!state.routeCoords.length) {
-      alert("No GPS route points recorded yet.");
+  function applyMapLayer() {
+    if (!state.gps.map) return;
+    if (state.gps.tileLayer) {
+      state.gps.map.removeLayer(state.gps.tileLayer);
+    }
+    var p = state.cfg.mapProvider;
+    var k = (state.cfg.mapKey || "").trim();
+    var url = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+    if (p === "esri-sat") {
+      url = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+    } else if (p === "osm") {
+      url = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+    } else if (p === "mapbox-dark" && k) {
+      url = "https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/{z}/{x}/{y}?access_token=" + k;
+    } else if (p === "mapbox-sat" && k) {
+      url = "https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/{z}/{x}/{y}?access_token=" + k;
+    } else if (p === "stadia-dark" && k) {
+      url = "https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=" + k;
+    } else if (p === "custom" && state.cfg.customXyz) {
+      url = state.cfg.customXyz.replace("{key}", k);
+    }
+    state.gps.tileLayer = L.tileLayer(url, { maxZoom: 19 }).addTo(state.gps.map);
+  }
+
+  function refreshHud() {
+    if ($("val-speed")) $("val-speed").textContent = Math.round(state.telem.speed);
+    if ($("lbl-speed-unit")) $("lbl-speed-unit").textContent = state.cfg.units.toUpperCase();
+    var b = state.telem.bmsSoc !== null ? state.telem.bmsSoc : state.telem.soc;
+    if ($("val-batt")) $("val-batt").textContent = b !== null ? b : "--";
+    if ($("val-trip")) $("val-trip").textContent = state.telem.tripMi.toFixed(1);
+    if ($("lbl-trip-unit")) $("lbl-trip-unit").textContent = state.cfg.units === "kmh" ? "KM" : "MI";
+
+    if ($("d-volts")) $("d-volts").textContent = state.telem.volts.toFixed(1) + " V";
+    if ($("d-kw")) $("d-kw").textContent = state.telem.kw.toFixed(1) + " kW";
+    if ($("d-phase-a")) $("d-phase-a").textContent = Math.round(state.telem.phaseAmps) + " A";
+    if ($("d-pack-a")) $("d-pack-a").textContent = Math.round(state.telem.packAmps) + " A";
+    if ($("d-ctrl-t")) $("d-ctrl-t").textContent = state.telem.ctrlTemp + " °F";
+    if ($("d-mot-t")) $("d-mot-t").textContent = state.telem.motTemp + " °F";
+    if ($("d-pitch")) $("d-pitch").textContent = state.telem.pitch + "°";
+    if ($("d-mode")) $("d-mode").textContent = state.telem.mode;
+
+    if (state.isRecording && $("rec-timer")) {
+      var sec = Math.floor((Date.now() - state.recStart) / 1000);
+      var m = ("0" + Math.floor(sec / 60)).slice(-2);
+      var s = ("0" + (sec % 60)).slice(-2);
+      $("rec-timer").textContent = m + ":" + s;
+    }
+  }
+
+  function toggleDemo() {
+    var btn = $("btn-demo");
+    if (state.demoTimer) {
+      clearInterval(state.demoTimer);
+      state.demoTimer = null;
+      if (btn) btn.textContent = "Start Bench Demo";
       return;
     }
-    var trkpts = state.routeCoords
-      .map(function (pt) {
-        return '      <trkpt lat="' + pt[0].toFixed(6) + '" lon="' + pt[1].toFixed(6) + '"></trkpt>';
-      })
-      .join("\n");
-
-    var gpx =
-      '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      '<gpx version="1.1" creator="VTB Pegasus HUD">\n' +
-      "  <trk><name>Surron Ultra Bee VTB Ride</name><trkseg>\n" +
-      trkpts +
-      "\n  </trkseg></trk>\n</gpx>";
-
-    var blob = new Blob([gpx], { type: "application/gpx+xml" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = "vtb-route-" + Date.now() + ".gpx";
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
-  }
-
-  function stopCameraTracks() {
-    if (state.mediaStream) {
-      state.mediaStream.getTracks().forEach(function (track) { track.stop(); });
-      state.mediaStream = null;
-    }
-  }
-
-  function startCamera(facingMode) {
-    stopCameraTracks();
-    var video = $("camera-video");
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false
-    }).then(function (stream) {
-      state.mediaStream = stream;
-      video.srcObject = stream;
-      return video.play();
-    }).catch(function () {});
-  }
-
-  function drawRacingOverlay(ctx, w, h) {
-    var t = state.telemetry;
-    var isKmh = state.config.units === "kmh";
-    var speedVal = Math.round(isKmh ? t.speedMph * 1.60934 : t.speedMph);
-    var speedUnit = isKmh ? "KM/H" : "MPH";
-
-    var leftRailEl = $("rail-left");
-    var rightRailEl = $("rail-right");
-    var leftRailW = leftRailEl ? leftRailEl.getBoundingClientRect().width : 72;
-    var rightRailW = rightRailEl ? rightRailEl.getBoundingClientRect().width : 72;
-
-    var isSplit = state.viewMode === "split";
-    var leftInset = isSplit ? 8 : leftRailW + 8;
-    var rightInset = rightRailW + 8;
-    var safeW = Math.max(180, w - leftInset - rightInset);
-    var centerX = leftInset + safeW / 2;
-
-    var topH = 34;
-    ctx.fillStyle = "rgba(7, 10, 16, 0.78)";
-    ctx.fillRect(0, 0, w, topH);
-    ctx.strokeStyle = "rgba(0, 229, 255, 0.45)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(0, topH);
-    ctx.lineTo(w, topH);
-    ctx.stroke();
-
-    ctx.textBaseline = "middle";
-    ctx.font = "800 11px -apple-system, BlinkMacSystemFont, sans-serif";
-
-    if (state.signalLeft && Math.floor(Date.now() / 350) % 2 === 0) {
-      ctx.fillStyle = "#00e676";
-      ctx.textAlign = "left";
-      ctx.fillText("L", leftInset, topH / 2);
-    }
-
-    var rightFlags = [];
-    if (state.highBeam) rightFlags.push("HI-BEAM");
-    if (state.signalRight && Math.floor(Date.now() / 350) % 2 === 0) rightFlags.push("R");
-    if (rightFlags.length) {
-      ctx.fillStyle = state.signalRight ? "#00e676" : "#448aff";
-      ctx.textAlign = "right";
-      ctx.fillText(rightFlags.join(" "), w - rightInset, topH / 2);
-    }
-
-    ctx.fillStyle = "#00e5ff";
-    ctx.textAlign = "center";
-    var recTag = state.isRecording ? " REC" : "";
-    var topSummary = isSplit
-      ? t.rideMode + " | " + t.volts.toFixed(1) + "V" + recTag
-      : "VTB MAX | " + t.rideMode + " | " + t.volts.toFixed(1) + "V | " + new Date().toLocaleTimeString() + recTag;
-    ctx.fillText(topSummary, centerX, topH / 2, safeW - 60);
-    ctx.textAlign = "left";
-
-    var cols = [
-      { label: speedUnit, val: String(speedVal), color: "#ffffff" },
-      { label: "POWER", val: t.kw.toFixed(1) + " kW", color: "#00e5ff" },
-      { label: "PACK/PHASE", val: t.battAmps.toFixed(0) + "A/" + t.phaseAmps + "A", color: "#ffab00" },
-      { label: "BATTERY", val: t.socPct !== null ? t.socPct + "%" : "--", color: "#00e676" },
-      { label: "CTRL/MOT", val: (t.ctrlTempF || "--") + "/" + (t.motorTempF || "--") + "F", color: "#f3f6fc" },
-      { label: "PITCH", val: t.pitchDeg + " deg", color: t.wheelieActive ? "#ff1744" : "#8b98b0" }
-    ];
-
-    if (isSplit) {
-      var barH = 84;
-      var y0 = h - barH;
-      ctx.fillStyle = "rgba(7, 10, 16, 0.84)";
-      ctx.fillRect(0, y0, w, barH);
-      ctx.beginPath();
-      ctx.moveTo(0, y0);
-      ctx.lineTo(w, y0);
-      ctx.stroke();
-
-      var cellW = safeW / 3;
-      var rowH = barH / 2;
-      for (var i = 0; i < cols.length; i++) {
-        var r = Math.floor(i / 3);
-        var c = i % 3;
-        var cx = leftInset + c * cellW + cellW / 2;
-        var ry = y0 + r * rowH;
-
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#8b98b0";
-        ctx.font = "700 8px -apple-system, BlinkMacSystemFont, sans-serif";
-        ctx.fillText(cols[i].label, cx, ry + 12, cellW - 6);
-
-        ctx.fillStyle = cols[i].color;
-        ctx.font = "900 13px -apple-system, BlinkMacSystemFont, sans-serif";
-        ctx.fillText(cols[i].val, cx, ry + 28, cellW - 6);
-      }
-      ctx.textAlign = "left";
-    } else {
-      var fullBarH = 58;
-      var fy0 = h - fullBarH;
-      ctx.fillStyle = "rgba(7, 10, 16, 0.82)";
-      ctx.fillRect(0, fy0, w, fullBarH);
-      ctx.beginPath();
-      ctx.moveTo(0, fy0);
-      ctx.lineTo(w, fy0);
-      ctx.stroke();
-
-      var colW = safeW / cols.length;
-      for (var j = 0; j < cols.length; j++) {
-        var fcx = leftInset + colW * j + colW / 2;
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#8b98b0";
-        ctx.font = "700 9px -apple-system, BlinkMacSystemFont, sans-serif";
-        ctx.fillText(cols[j].label, fcx, fy0 + 17, colW - 6);
-
-        ctx.fillStyle = cols[j].color;
-        ctx.font = "900 15px -apple-system, BlinkMacSystemFont, sans-serif";
-        ctx.fillText(cols[j].val, fcx, fy0 + 40, colW - 6);
-      }
-      ctx.textAlign = "left";
-    }
-  }
-
-  function startCanvasRenderLoop() {
-    var canvas = $("hud-canvas");
-    var video = $("camera-video");
-    var ctx = canvas.getContext("2d");
-
-    function frame() {
-      var rect = canvas.getBoundingClientRect();
-      var targetW = Math.max(300, Math.round(rect.width || 640));
-      var targetH = Math.max(240, Math.round(rect.height || 360));
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-
-      ctx.fillStyle = "#070a0f";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      if (video.readyState >= 2 && video.videoWidth > 0) {
-        var vw = video.videoWidth;
-        var vh = video.videoHeight;
-        var scale = Math.max(canvas.width / vw, canvas.height / vh);
-        var dw = vw * scale;
-        var dh = vh * scale;
-        var dx = (canvas.width - dw) / 2;
-        var dy = (canvas.height - dh) / 2;
-
-        ctx.save();
-        if (state.camFacing === "user") {
-          ctx.translate(canvas.width, 0);
-          ctx.scale(-1, 1);
-        }
-        ctx.drawImage(video, dx, dy, dw, dh);
-        ctx.restore();
-      } else {
-        var leftRailEl = $("rail-left");
-        var rightRailEl = $("rail-right");
-        var lW = state.viewMode === "split" ? 8 : (leftRailEl ? leftRailEl.getBoundingClientRect().width : 72) + 8;
-        var rW = (rightRailEl ? rightRailEl.getBoundingClientRect().width : 72) + 8;
-        var visCenterX = lW + Math.max(120, canvas.width - lW - rW) / 2;
-
-        ctx.fillStyle = "#8b98b0";
-        ctx.font = "700 12px -apple-system, BlinkMacSystemFont, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("CAMERA STANDBY", visCenterX, canvas.height / 2 - 8);
-        ctx.fillText("RACING OVERLAY ACTIVE", visCenterX, canvas.height / 2 + 10);
-        ctx.textAlign = "left";
-      }
-
-      drawRacingOverlay(ctx, canvas.width, canvas.height);
-      requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-  }
-
-  function getSupportedRecordingMime() {
-    var candidates = [
-      "video/mp4;codecs=avc1",
-      "video/mp4",
-      "video/webm;codecs=vp9",
-      "video/webm;codecs=vp8",
-      "video/webm"
-    ];
-    if (typeof MediaRecorder === "undefined") return "";
-    for (var i = 0; i < candidates.length; i++) {
-      if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
-    }
-    return "";
-  }
-
-  function pad2(n) {
-    return n < 10 ? "0" + n : String(n);
-  }
-
-  function toggleVideoRecording() {
-    if (state.isRecording) {
-      if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") state.mediaRecorder.stop();
-      state.isRecording = false;
-      clearInterval(state.recTimerInterval);
-      $("btn-record").classList.remove("recording");
-      $("btn-record").textContent = "REC";
-      return;
-    }
-
-    if (state.viewMode === "full-map") setViewMode("split");
-
-    var canvas = $("hud-canvas");
-    if (!canvas.captureStream) {
-      alert("Canvas video capture is not supported in this browser.");
-      return;
-    }
-
-    var stream = canvas.captureStream(30);
-    var mime = getSupportedRecordingMime();
-    state.recordedChunks = [];
-
-    try {
-      state.mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-    } catch (e) {
-      alert("Unable to start video recorder: " + e.message);
-      return;
-    }
-
-    state.mediaRecorder.ondataavailable = function (ev) {
-      if (ev.data && ev.data.size > 0) state.recordedChunks.push(ev.data);
-    };
-
-    state.mediaRecorder.onstop = function () {
-      var finalType = mime || "video/webm";
-      var ext = finalType.indexOf("mp4") !== -1 ? "mp4" : "webm";
-      var blob = new Blob(state.recordedChunks, { type: finalType });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement("a");
-      a.href = url;
-      a.download = "vtb-racing-hud-" + Date.now() + "." + ext;
-      a.click();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-    };
-
-    state.mediaRecorder.start(500);
-    state.isRecording = true;
-    state.recStartTime = Date.now();
-    $("btn-record").classList.add("recording");
-    $("btn-record").textContent = "00:00";
-
-    state.recTimerInterval = setInterval(function () {
-      var secs = Math.floor((Date.now() - state.recStartTime) / 1000);
-      $("btn-record").textContent = pad2(Math.floor(secs / 60)) + ":" + pad2(secs % 60);
-    }, 500);
-  }
-
-  function setViewMode(mode) {
-    state.viewMode = mode;
-    document.body.classList.remove("mode-full-map", "mode-full-cam", "mode-split");
-    document.body.classList.add("mode-" + mode);
-
-    var label = "MAP";
-    if (mode === "split") label = "SPLIT";
-    if (mode === "full-cam") label = "CAM";
-    $("btn-view-mode").textContent = label;
-
-    if ((mode === "full-cam" || mode === "split") && !state.mediaStream) {
-      startCamera(state.camFacing);
-    }
-    setTimeout(refreshActiveMapSize, 80);
-  }
-
-  function cycleViewMode() {
-    if (state.viewMode === "full-map") setViewMode("split");
-    else if (state.viewMode === "split") setViewMode("full-cam");
-    else setViewMode("full-map");
-  }
-
-  function lockLandscapeOrientation() {
-    if (screen.orientation && screen.orientation.lock) {
-      screen.orientation.lock("landscape").catch(function () {});
-    }
+    if (btn) btn.textContent = "Stop Bench Demo";
+    var t = 0;
+    state.demoTimer = setInterval(function () {
+      t += 0.15;
+      var rpm = 2600 + Math.sin(t) * 2400;
+      state.telem.volts = 106.2;
+      state.telem.soc = 92;
+      state.telem.packAmps = Math.max(0, 85 + Math.sin(t) * 75);
+      state.telem.phaseAmps = state.telem.packAmps * 2.1;
+      state.telem.kw = (state.telem.volts * state.telem.packAmps) / 1000;
+      state.telem.speed = rpmToSpeed(rpm);
+      state.telem.ctrlTemp = 114;
+      state.telem.motTemp = 138;
+      state.telem.pitch = Math.round(8 + Math.sin(t * 0.7) * 12);
+      state.telem.mode = "RACE";
+      state.telem.tripMi += 0.01;
+    }, 150);
   }
 
   function bindEvents() {
-    $("btn-force-landscape").addEventListener("click", lockLandscapeOrientation);
-
-    $("btn-signal-left").addEventListener("click", function () {
-      state.signalLeft = !state.signalLeft;
-      if (state.signalLeft) state.signalRight = false;
-      $("btn-signal-left").classList.toggle("active", state.signalLeft);
-      $("btn-signal-right").classList.toggle("active", state.signalRight);
-    });
-
-    $("btn-signal-right").addEventListener("click", function () {
-      state.signalRight = !state.signalRight;
-      if (state.signalRight) state.signalLeft = false;
-      $("btn-signal-right").classList.toggle("active", state.signalRight);
-      $("btn-signal-left").classList.toggle("active", state.signalLeft);
-    });
-
-    $("btn-high-beam").addEventListener("click", function () {
-      state.highBeam = !state.highBeam;
-      $("btn-high-beam").classList.toggle("active", state.highBeam);
-    });
-
-    $("btn-view-mode").addEventListener("click", cycleViewMode);
-
-    $("btn-cam-lens").addEventListener("click", function () {
-      state.camFacing = state.camFacing === "environment" ? "user" : "environment";
-      $("btn-cam-lens").textContent = state.camFacing === "environment" ? "REAR" : "FRONT";
-      startCamera(state.camFacing);
-    });
-
-    $("btn-record").addEventListener("click", toggleVideoRecording);
-
-    $("btn-settings").addEventListener("click", function () {
-      $("settings-backdrop").classList.remove("hidden");
-      $("settings-drawer").classList.remove("hidden");
-    });
-
-    function closeSettings() {
-      $("settings-backdrop").classList.add("hidden");
-      $("settings-drawer").classList.add("hidden");
+    if ($("btn-left-sig")) {
+      $("btn-left-sig").onclick = function () {
+        state.telem.leftSig = !state.telem.leftSig;
+        $("btn-left-sig").classList.toggle("active", state.telem.leftSig);
+      };
+    }
+    if ($("btn-right-sig")) {
+      $("btn-right-sig").onclick = function () {
+        state.telem.rightSig = !state.telem.rightSig;
+        $("btn-right-sig").classList.toggle("active", state.telem.rightSig);
+      };
+    }
+    if ($("btn-high-beam")) {
+      $("btn-high-beam").onclick = function () {
+        state.telem.highBeam = !state.telem.highBeam;
+        $("btn-high-beam").classList.toggle("active", state.telem.highBeam);
+      };
+    }
+    if ($("btn-view-mode")) {
+      $("btn-view-mode").onclick = function () {
+        var order = ["mode-split", "mode-full-cam", "mode-full-map"];
+        var labels = { "mode-split": "SPLIT", "mode-full-cam": "CAM", "mode-full-map": "MAP" };
+        var idx = (order.indexOf(state.viewMode) + 1) % order.length;
+        state.viewMode = order[idx];
+        document.body.className = state.viewMode;
+        $("btn-view-mode").textContent = labels[state.viewMode];
+        if (state.gps.map) {
+          setTimeout(function () { state.gps.map.invalidateSize(); }, 60);
+        }
+      };
+    }
+    if ($("btn-cam-toggle")) {
+      $("btn-cam-toggle").onclick = function () {
+        state.camFacing = state.camFacing === "environment" ? "user" : "environment";
+        $("btn-cam-toggle").textContent = state.camFacing === "environment" ? "REAR" : "FRONT";
+        startCamera();
+      };
+    }
+    if ($("btn-record")) $("btn-record").onclick = toggleRecord;
+    if ($("btn-settings")) {
+      $("btn-settings").onclick = function () {
+        $("settings-drawer").classList.remove("hidden");
+      };
+    }
+    if ($("btn-close-settings")) {
+      $("btn-close-settings").onclick = function () {
+        $("settings-drawer").classList.add("hidden");
+      };
     }
 
-    $("btn-close-settings").addEventListener("click", closeSettings);
-    $("settings-backdrop").addEventListener("click", closeSettings);
-
-    var tabBtns = document.querySelectorAll(".tab-btn");
-    for (var ti = 0; ti < tabBtns.length; ti++) {
-      (function (btn) {
-        btn.addEventListener("click", function () {
-          for (var j = 0; j < tabBtns.length; j++) tabBtns[j].classList.remove("active");
-          var panels = document.querySelectorAll(".tab-panel");
-          for (var k = 0; k < panels.length; k++) panels[k].classList.remove("active");
-          btn.classList.add("active");
-          $(btn.getAttribute("data-tab")).classList.add("active");
-        });
-      })(tabBtns[ti]);
+    var tabs = document.querySelectorAll(".tab-btn");
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].onclick = function () {
+        var target = this.getAttribute("data-tab");
+        for (var j = 0; j < tabs.length; j++) tabs[j].classList.remove("active");
+        this.classList.add("active");
+        var panes = document.querySelectorAll(".tab-pane");
+        for (var k = 0; k < panes.length; k++) {
+          panes[k].classList.toggle("active", panes[k].id === target);
+        }
+      };
     }
 
-    $("btn-connect-ctrl").addEventListener("click", function () { connectBleRole("ctrl"); });
-    $("btn-connect-bms").addEventListener("click", function () { connectBleRole("bms"); });
-    $("btn-demo-mode").addEventListener("click", toggleDemoMode);
+    if ($("btn-connect-ctrl")) $("btn-connect-ctrl").onclick = function () { connectBle("ctrl"); };
+    if ($("btn-connect-bms")) $("btn-connect-bms").onclick = function () { connectBle("bms"); };
+    if ($("btn-demo")) $("btn-demo").onclick = toggleDemo;
 
-    var gearInputs = [
-      "cfg-pole-pairs", "cfg-primary-ratio", "cfg-front-sprocket",
-      "cfg-rear-sprocket", "cfg-tire-diam", "cfg-units"
-    ];
-    for (var gi = 0; gi < gearInputs.length; gi++) {
-      $(gearInputs[gi]).addEventListener("change", function () {
-        state.config.polePairs = Number($("cfg-pole-pairs").value) || 4;
-        state.config.primaryRatio = Number($("cfg-primary-ratio").value) || 2.18;
-        state.config.frontSprocket = Number($("cfg-front-sprocket").value) || 13;
-        state.config.rearSprocket = Number($("cfg-rear-sprocket").value) || 48;
-        state.config.tireDiamIn = Number($("cfg-tire-diam").value) || 24.5;
-        state.config.units = $("cfg-units").value;
-        saveState();
-        updateGearingBanner();
-      });
+    if ($("btn-save-gearing")) {
+      $("btn-save-gearing").onclick = function () {
+        state.cfg.units = $("cfg-units").value;
+        state.cfg.poles = parseInt($("cfg-poles").value, 10) || 4;
+        state.cfg.primary = parseFloat($("cfg-primary").value) || 1.0;
+        state.cfg.frontT = parseInt($("cfg-front-t").value, 10) || 13;
+        state.cfg.rearT = parseInt($("cfg-rear-t").value, 10) || 48;
+        state.cfg.tireIn = parseFloat($("cfg-tire-in").value) || 25.5;
+        saveCfg();
+        updateRatioBadge();
+      };
     }
 
-    $("btn-apply-map").addEventListener("click", function () {
-      state.config.mapStyle = $("cfg-map-style").value;
-      state.config.mapApiKey = $("cfg-map-apikey").value;
-      state.config.mapCustomUrl = $("cfg-map-url").value;
-      saveState();
-      applyMapLayer();
-    });
+    if ($("btn-apply-map")) {
+      $("btn-apply-map").onclick = function () {
+        state.cfg.mapProvider = $("cfg-map-style").value;
+        state.cfg.mapKey = $("cfg-map-key").value;
+        state.cfg.customXyz = $("cfg-map-xyz").value;
+        saveCfg();
+        applyMapLayer();
+      };
+    }
 
-    $("btn-route-pause").addEventListener("click", function () {
-      state.gpsPaused = !state.gpsPaused;
-      $("btn-route-pause").textContent = state.gpsPaused ? "Resume GPS Track" : "Pause GPS Track";
-    });
+    if ($("btn-route-pause")) {
+      $("btn-route-pause").onclick = function () {
+        state.gps.paused = !state.gps.paused;
+        $("btn-route-pause").textContent = state.gps.paused ? "Resume Route" : "Pause Route";
+      };
+    }
+    if ($("btn-route-clear")) {
+      $("btn-route-clear").onclick = function () {
+        state.gps.coords = [];
+        state.gps.lastLatLng = null;
+        state.telem.tripMi = 0;
+        if (state.gps.poly) state.gps.poly.setLatLngs([]);
+      };
+    }
 
-    $("btn-route-clear").addEventListener("click", function () {
-      state.tripMiles = 0.0;
-      state.routeCoords = [];
-      state.lastGpsLatLng = null;
-      if (leafletPolyline) leafletPolyline.setLatLngs([]);
-      if (googlePolyline) googlePolyline.setPath([]);
-      saveState();
-      renderTelemetry();
-    });
-
-    $("btn-export-gpx").addEventListener("click", exportGpx);
-
-    $("chk-arm-writes").addEventListener("change", function (ev) {
-      state.writesArmed = Boolean(ev.target.checked);
-      $("btn-send-hex").disabled = !state.writesArmed;
-    });
-
-    $("btn-send-hex").addEventListener("click", sendInjectedHex);
-
-    $("btn-copy-log").addEventListener("click", function () {
-      var text = state.hexLogLines.join("\n") || "No BLE packets logged yet.";
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          alert("Copied full BLE hex log to clipboard.");
-        });
-      }
-    });
-
-    $("btn-clear-log").addEventListener("click", function () {
-      state.hexLogLines = [];
-      state.frameCount = 0;
-      $("lbl-frame-count").textContent = "0";
-      $("ble-hex-log").textContent = "Log cleared.";
-    });
-
-    window.addEventListener("resize", refreshActiveMapSize);
+    if ($("btn-arm-tx")) {
+      $("btn-arm-tx").onclick = function () {
+        state.txArmed = !state.txArmed;
+        $("btn-arm-tx").textContent = state.txArmed ? "DISARM WRITES" : "ARM BLE WRITES";
+        $("btn-arm-tx").classList.toggle("armed", state.txArmed);
+        $("btn-send-hex").disabled = !state.txArmed;
+      };
+    }
+    if ($("btn-send-hex")) $("btn-send-hex").onclick = sendHexPacket;
+    if ($("btn-copy-log")) {
+      $("btn-copy-log").onclick = function () {
+        var txt = state.txLog.join("\n");
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).catch(function () {});
+        }
+        alert("Copied " + state.txLog.length + " log lines.");
+      };
+    }
+    if ($("btn-clear-log")) {
+      $("btn-clear-log").onclick = function () {
+        state.txLog = [];
+        if ($("hex-log")) $("hex-log").textContent = "";
+      };
+    }
   }
 
-  loadSavedState();
-  syncGearingInputsToUI();
-  renderTelemetry();
-  bindEvents();
-  initMap();
-  startCanvasRenderLoop();
-  lockLandscapeOrientation();
+  document.addEventListener("DOMContentLoaded", function () {
+    loadCfg();
+    syncInputs();
+    bindEvents();
+    initMap();
+    startCamera();
+    drawRacingOverlay();
+    setInterval(refreshHud, 120);
+    logLine("HUD Ready (ES5 Safe + Video Preview Saver).");
+  });
 })();
