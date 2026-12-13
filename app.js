@@ -1,14 +1,25 @@
-/* VTB Pegasus HUD v36 - ES5 Safe for iOS Bluefy */
+/* VTB Pegasus HUD v38 - Full Two-Way 61B Checksummed TX + Short TX Fallback */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v36";
+  var APP_VERSION = "v38";
   var bleDevice = null;
   var bleServer = null;
   var notifyChars = [];
   var writeChars = [];
   var rxBuffer = [];
+  var lastFrameBytes = null;
   var lastFrameHex = "";
+
+  // Baseline 61-byte template from VTB-FOC-Dustin capture
+  var DEFAULT_TEMPLATE = [
+    0xFF, 0xFF, 0xFF, 0x01, 0x14, 0x11, 0x60, 0x5A, 0x00, 0x00,
+    0x04, 0x23, 0x09, 0x05, 0x03, 0xC0, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xD8, 0x0C, 0xFD, 0x91,
+    0x00, 0x00, 0x00, 0x00, 0x03, 0x01, 0x05, 0x00, 0x56, 0x00,
+    0x54, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFA, 0xAA, 0xBB, 0xCC, 0xDD
+  ];
 
   var state = {
     connected: false,
@@ -24,13 +35,14 @@
     rawPitchDeg: 0,
     pitchOffsetDeg: 0,
     pitchDeg: 0,
-    rideMode: 0,
+    rideMode: 3,
     wheelieOn: false,
     tripMiles: 0,
     lastPos: null,
     followGps: true,
     darkMap: true,
-    satellite: false
+    satellite: false,
+    useFull61Tx: true
   };
 
   var MODE_NAMES = {
@@ -43,6 +55,14 @@
 
   function byId(id) {
     return document.getElementById(id);
+  }
+
+  function bytesToHex(arr) {
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      out.push(("0" + (arr[i] & 0xFF).toString(16).toUpperCase()).slice(-2));
+    }
+    return out.join(" ");
   }
 
   function logMsg(msg) {
@@ -156,77 +176,76 @@
   }
 
   /* ---------------- 61-BYTE VTB-FOC PACKET DECODER ---------------- */
+  function calcChecksum56(frame) {
+    var sum = 0;
+    for (var i = 0; i < 56; i++) {
+      sum = (sum + frame[i]) & 0xFF;
+    }
+    return sum;
+  }
+
   function validateFrame(frame) {
     if (frame.length < 61) return false;
     if (frame[0] !== 0xFF || frame[1] !== 0xFF || frame[2] !== 0xFF) return false;
     if (frame[57] !== 0xAA || frame[58] !== 0xBB || frame[59] !== 0xCC || frame[60] !== 0xDD) return false;
-    return true;
+    return calcChecksum56(frame) === frame[56];
   }
 
   function parseVtbFrame(frame) {
     if (!validateFrame(frame)) return;
 
-    var hexArr = [];
-    for (var i = 0; i < frame.length; i++) {
-      hexArr.push(("0" + frame[i].toString(16).toUpperCase()).slice(-2));
-    }
-    lastFrameHex = hexArr.join(" ");
+    lastFrameBytes = frame.slice(0);
+    lastFrameHex = bytesToHex(frame);
 
-    // Byte 6 bit 5: Wheelie control (0x60 ON vs 0x40 OFF)
+    // Byte 6 bit 5: Wheelie control (0x60 = ON, 0x40 = OFF)
     state.wheelieOn = ((frame[6] & 0x20) !== 0);
 
-    // Pack Voltage (Bytes 10-11, 0.1V)
+    // Bytes 10-11: Pack Voltage in 0.1V
     var rawVolt = (frame[10] << 8) | frame[11];
     if (rawVolt > 200 && rawVolt < 1500) {
       state.volts = rawVolt / 10.0;
       state.soc = calc26sSoc(state.volts);
     }
 
-    // Battery Current (Bytes 12-13 signed 0.1A)
-    var rawAmps = (frame[12] << 8) | frame[13];
+    // Bytes 16-17: Live Phase/Battery Current in 0.1A
+    var rawAmps = (frame[16] << 8) | frame[17];
     if (rawAmps > 32767) rawAmps -= 65536;
     var amps = rawAmps / 10.0;
-    // Clamp minor sensor noise near 0
-    if (Math.abs(amps) < 1.2) amps = 0;
+    if (Math.abs(amps) < 1.0) amps = 0;
     state.amps = amps;
 
     // Power kW
     state.kw = (state.volts * state.amps) / 1000.0;
 
-    // Motor RPM (Bytes 14-15 signed/unsigned guard)
-    var rawRpm = (frame[14] << 8) | frame[15];
+    // Bytes 18-19: Live Motor RPM
+    var rawRpm = (frame[18] << 8) | frame[19];
     if (rawRpm > 32767) rawRpm = Math.abs(rawRpm - 65536);
-    // Clamp static hall-sensor idle jitter (< 25 RPM when stationary)
-    if (rawRpm < 25) rawRpm = 0;
+    if (rawRpm < 15) rawRpm = 0;
     state.rpm = rawRpm;
 
     // Speed from RPM or GPS fallback
     var wheelMph = (state.rpm > 0) ? (state.rpm * 0.0112) : state.gpsSpeedMph;
     state.speedMph = Math.max(0, Math.round(wheelMph));
 
-    // Pitch Angle (Bytes 36-37 signed 0.01 deg with mounting offset zeroing)
-    var rawPitch = (frame[36] << 8) | frame[37];
+    // Bytes 38-39: Pitch Angle (signed / 200)
+    var rawPitch = (frame[38] << 8) | frame[39];
     if (rawPitch > 32767) rawPitch -= 65536;
-    state.rawPitchDeg = Math.round(rawPitch / 100.0);
-    // Auto-detect ~ -90 to -105 vertical phone/controller mount orientation on first lock if offset not set
-    if (state.pitchOffsetDeg === 0 && Math.abs(state.rawPitchDeg) > 75 && Math.abs(state.rawPitchDeg) < 115) {
-      state.pitchOffsetDeg = state.rawPitchDeg;
-    }
+    state.rawPitchDeg = Math.round(rawPitch / 200.0);
     state.pitchDeg = state.rawPitchDeg - state.pitchOffsetDeg;
 
-    // Ride Mode on Byte 46 (1..5)
+    // Byte 46: Active Ride Mode (1..5)
     var modeVal = frame[46];
     if (modeVal >= 1 && modeVal <= 5) {
       state.rideMode = modeVal;
     }
 
-    // Controller & Motor Temps (Bytes 48 & 50: °C -> °F)
-    var ctrlC = frame[48];
-    var motC = frame[50];
-    if (ctrlC > 0 && ctrlC < 200) {
+    // Bytes 48 & 50: Controller & Motor Temps with -66°C sensor offset
+    var ctrlC = frame[48] - 66;
+    var motC = frame[50] - 66;
+    if (ctrlC > -40 && ctrlC < 160) {
       state.ctrlTempF = Math.round((ctrlC * 9 / 5) + 32);
     }
-    if (motC > 0 && motC < 220) {
+    if (motC > -40 && motC < 180) {
       state.motTempF = Math.round((motC * 9 / 5) + 32);
     }
 
@@ -265,10 +284,10 @@
       byId("battPctVal").textContent = state.soc + "%";
       byId("voltVal").textContent = state.volts.toFixed(1) + " V";
     }
-    if (state.ctrlTempF > 0) {
+    if (state.ctrlTempF !== 0) {
       byId("ctrlTempVal").textContent = state.ctrlTempF + "\u00B0F";
     }
-    if (state.motTempF > 0) {
+    if (state.motTempF !== 0) {
       byId("motTempVal").textContent = state.motTempF + "\u00B0F";
     }
     byId("rpmVal").textContent = state.rpm + " RPM";
@@ -294,6 +313,79 @@
         modeBtns[i].classList.remove("active");
       }
     }
+  }
+
+  /* ---------------- TWO-WAY BLE TX BUILDER & SENDER ---------------- */
+  function writeRawBytes(byteArray) {
+    var payload = new Uint8Array(byteArray);
+    var hexReadable = bytesToHex(byteArray);
+
+    if (writeChars.length === 0) {
+      logMsg("TX preview (not connected, " + payload.length + "B): " + hexReadable);
+      return;
+    }
+
+    // Write in 20-byte BLE MTU chunks if payload > 20 bytes
+    var chunkSize = 20;
+    for (var j = 0; j < writeChars.length; j++) {
+      (function (ch) {
+        var offset = 0;
+        function sendNextChunk() {
+          if (offset >= payload.length) return;
+          var slice = payload.slice(offset, offset + chunkSize);
+          offset += chunkSize;
+          if (ch.properties.writeWithoutResponse) {
+            ch.writeValueWithoutResponse(slice)
+              .then(sendNextChunk)
+              .catch(function (e) { logMsg("TX chunk err: " + e.message); });
+          } else {
+            ch.writeValue(slice)
+              .then(sendNextChunk)
+              .catch(function (e) { logMsg("TX chunk err: " + e.message); });
+          }
+        }
+        sendNextChunk();
+      })(writeChars[j]);
+    }
+    logMsg("TX (" + payload.length + "B): " + hexReadable);
+  }
+
+  function sendControlState(targetMode, targetWheelie) {
+    var mode = (targetMode >= 1 && targetMode <= 5) ? targetMode : (state.rideMode || 3);
+    var wheelie = !!targetWheelie;
+
+    if (state.useFull61Tx) {
+      // Clone last live 61B frame (or default template), patch Byte 6, Byte 7, Byte 46, and Byte 56 checksum
+      var frame = (lastFrameBytes && lastFrameBytes.length === 61)
+        ? lastFrameBytes.slice(0)
+        : DEFAULT_TEMPLATE.slice(0);
+
+      // Byte 3 command/direction flag: 0x02 (host write) or keep controller format with patched flags
+      frame[6] = wheelie ? (frame[6] | 0x20) : (frame[6] & ~0x20);
+      frame[7] = wheelie ? 0x5A : 0x3C;
+      frame[46] = mode & 0xFF;
+      frame[56] = calcChecksum56(frame);
+      writeRawBytes(frame);
+    } else {
+      // Compact command frame format
+      var b6 = wheelie ? 0x60 : 0x40;
+      var b7 = wheelie ? 0x5A : 0x3C;
+      var shortFrame = [0xFF, 0xFF, 0xFF, 0x01, 0x14, 0x11, b6, b7, mode & 0xFF, 0xAA, 0xBB, 0xCC, 0xDD];
+      writeRawBytes(shortFrame);
+    }
+  }
+
+  function sendHexFrame(hexStr) {
+    var clean = hexStr.replace(/[^0-9a-fA-F]/g, "");
+    if (clean.length < 2 || clean.length % 2 !== 0) {
+      logMsg("Invalid hex length.");
+      return;
+    }
+    var bytes = [];
+    for (var i = 0; i < clean.length; i += 2) {
+      bytes.push(parseInt(clean.substr(i, 2), 16));
+    }
+    writeRawBytes(bytes);
   }
 
   /* ---------------- BLUEFY WEB BLUETOOTH ---------------- */
@@ -359,13 +451,9 @@
                   startedChar.addEventListener("characteristicvaluechanged", function (evt) {
                     var dv = evt.target.value;
                     var arr = [];
-                    var hexParts = [];
                     for (var k = 0; k < dv.byteLength; k++) {
-                      var b = dv.getUint8(k);
-                      arr.push(b);
-                      hexParts.push(("0" + b.toString(16).toUpperCase()).slice(-2));
+                      arr.push(dv.getUint8(k));
                     }
-                    logMsg("RX (" + arr.length + "B): " + hexParts.join(" "));
                     handleIncomingBytes(arr);
                   });
                 }).catch(function (e) {
@@ -392,34 +480,16 @@
     });
   }
 
-  function sendHexFrame(hexStr) {
-    var clean = hexStr.replace(/[^0-9a-fA-F]/g, "");
-    if (clean.length < 2 || clean.length % 2 !== 0) {
-      logMsg("Invalid hex length.");
-      return;
-    }
-    var bytes = new Uint8Array(clean.length / 2);
-    for (var i = 0; i < clean.length; i += 2) {
-      bytes[i / 2] = parseInt(clean.substr(i, 2), 16);
-    }
-    if (writeChars.length === 0) {
-      logMsg("TX queued (not connected): " + clean.toUpperCase());
-      return;
-    }
-    for (var j = 0; j < writeChars.length; j++) {
-      var ch = writeChars[j];
-      if (ch.properties.writeWithoutResponse) {
-        ch.writeValueWithoutResponse(bytes).catch(function (e) { logMsg("TX err: " + e.message); });
-      } else {
-        ch.writeValue(bytes).catch(function (e) { logMsg("TX err: " + e.message); });
-      }
-    }
-    logMsg("TX (" + bytes.length + "B): " + clean.toUpperCase());
-  }
-
   /* ---------------- UI EVENT BINDINGS ---------------- */
   function bindEvents() {
     byId("btnConnect").addEventListener("click", connectVtb);
+
+    // Top HUD Wheelie pill acts as a live two-way toggle button
+    byId("wheelieBadge").addEventListener("click", function () {
+      state.wheelieOn = !state.wheelieOn;
+      updateHudUi();
+      sendControlState(state.rideMode, state.wheelieOn);
+    });
 
     byId("btnMapTheme").addEventListener("click", function () {
       state.darkMap = !state.darkMap;
@@ -468,6 +538,14 @@
       byId("settingsModal").classList.remove("open");
     });
 
+    byId("btnTxProtocolToggle").addEventListener("click", function () {
+      state.useFull61Tx = !state.useFull61Tx;
+      byId("btnTxProtocolToggle").textContent = state.useFull61Tx
+        ? "TX Format: Full 61B + Checksum"
+        : "TX Format: Short Frame";
+      logMsg("Switched TX format to " + (state.useFull61Tx ? "Full 61B + Checksum" : "Short Frame"));
+    });
+
     byId("btnZeroPitch").addEventListener("click", function () {
       state.pitchOffsetDeg = state.rawPitchDeg;
       state.pitchDeg = 0;
@@ -478,12 +556,12 @@
     byId("btnWheelieOn").addEventListener("click", function () {
       state.wheelieOn = true;
       updateHudUi();
-      sendHexFrame("FFFFFF011411603C0000AABBCCDD");
+      sendControlState(state.rideMode, true);
     });
     byId("btnWheelieOff").addEventListener("click", function () {
       state.wheelieOn = false;
       updateHudUi();
-      sendHexFrame("FFFFFF011411403C0000AABBCCDD");
+      sendControlState(state.rideMode, false);
     });
     byId("btnResetTrip").addEventListener("click", function () {
       state.tripMiles = 0;
@@ -511,6 +589,12 @@
       }
     });
 
+    byId("btnLoadLastToTx").addEventListener("click", function () {
+      var hexToLoad = lastFrameHex || bytesToHex(DEFAULT_TEMPLATE);
+      byId("txHexInput").value = hexToLoad;
+      logMsg("Loaded 61B frame into TX box.");
+    });
+
     var modeBtns = document.querySelectorAll(".mode-btn");
     for (var i = 0; i < modeBtns.length; i++) {
       (function (btn) {
@@ -518,8 +602,7 @@
           var m = parseInt(btn.getAttribute("data-mode"), 10);
           state.rideMode = m;
           updateHudUi();
-          var hexMode = ("0" + m.toString(16)).slice(-2);
-          sendHexFrame("FFFFFF011411" + (state.wheelieOn ? "60" : "40") + hexMode + "AABBCCDD");
+          sendControlState(m, state.wheelieOn);
         });
       })(modeBtns[i]);
     }
