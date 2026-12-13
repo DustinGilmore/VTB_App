@@ -794,4 +794,4 @@ function sendBleStr(str) {
 
 startGpsWatch();
 renderHUD();
-logDiag("v23 JS Active • Map & GPS Ready");
+logDiag("v24 JS Active • Map & GPS Ready");

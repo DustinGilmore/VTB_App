@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Surron VTB Pegasus 96V • v23</title>
+  <title>Surron VTB Pegasus 96V • v24</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
     html, body {
@@ -34,7 +34,7 @@
       display: block; width: 100%; height: 100%; touch-action: none;
     }
     .map-controls {
-      position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+      position: absolute; right: 14px; top: 52%; transform: translateY(-50%);
       z-index: 6; display: flex; flex-direction: column; gap: 8px;
     }
     .map-ctrl-btn {
@@ -50,16 +50,18 @@
       position: absolute; top: 0; left: 0; right: 0; z-index: 10;
       padding: max(10px, env(safe-area-inset-top)) 14px 8px 14px;
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap;
       background: linear-gradient(to bottom, rgba(5,8,15,0.88), rgba(5,8,15,0));
       pointer-events: none;
     }
     .hud-top > * { pointer-events: auto; }
-    .signal-group { display: flex; align-items: center; gap: 8px; }
+    .signal-group { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .hud-btn {
       height: 40px; padding: 0 13px; border-radius: 10px;
       border: 1px solid rgba(255,255,255,0.18);
       background: rgba(12,18,30,0.82); color: #e2e8f0;
       font-size: 13px; font-weight: 800; letter-spacing: 0.4px; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
     }
     .hud-btn.turn-active { background: #10b981; color: #05080f; border-color: #34d399; box-shadow: 0 0 14px rgba(16,185,129,0.6); }
     .hud-btn.hibeam-active { background: #3b82f6; color: #fff; border-color: #60a5fa; box-shadow: 0 0 14px rgba(59,130,246,0.65); }
@@ -67,12 +69,32 @@
 
     .status-strip {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
-      background: rgba(10,15,26,0.8); border: 1px solid rgba(255,255,255,0.14);
-      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: rgba(10,15,26,0.84); border: 1px solid rgba(255,255,255,0.14);
+      padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      white-space: nowrap;
     }
-    .ble-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; display: inline-block; }
+    .ble-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; display: inline-block; flex-shrink: 0; }
     .ble-dot.connected { background: #10b981; box-shadow: 0 0 8px #10b981; }
     .pill-btn { cursor: pointer; color: #00e5ff; }
+
+    /* Portrait Phone Layout Fix (keeps top buttons on Row 1 and status pill horizontal on Row 2) */
+    @media (max-width: 680px) {
+      .hud-top { padding: max(8px, env(safe-area-inset-top)) 10px 6px 10px; gap: 6px; }
+      .signal-group { gap: 6px; }
+      .hud-btn { height: 38px; padding: 0 10px; font-size: 12px; }
+      .status-strip {
+        order: 3;
+        width: 100%;
+        padding: 6px 10px;
+        font-size: 11px;
+        gap: 6px;
+        white-space: normal;
+      }
+      .hud-bottom { padding: 8px 12px max(10px, env(safe-area-inset-bottom)) 12px; }
+      .hud-card { min-width: 96px; padding: 8px 10px; }
+      .hud-val { font-size: 22px; }
+      #speedVal { font-size: 54px; }
+    }
 
     /* Center Start Camera Prompt */
     #centerCamBox {
@@ -107,7 +129,7 @@
     .batt-bar { width: 100%; height: 5px; background: rgba(255,255,255,0.14); border-radius: 99px; margin-top: 6px; overflow: hidden; }
     #battBarFill { height: 100%; width: 0%; background: #10b981; transition: width 0.25s; }
 
-    .speed-center { text-align: center; cursor: pointer; padding: 4px 18px; }
+    .speed-center { text-align: center; cursor: pointer; padding: 4px 12px; }
     #speedVal { font-size: 64px; font-weight: 900; line-height: 0.95; letter-spacing: -2px; text-shadow: 0 4px 20px rgba(0,0,0,0.8); }
     #speedUnitLbl { font-size: 13px; font-weight: 800; color: #00e5ff; letter-spacing: 2px; margin-top: 2px; }
 
@@ -199,7 +221,7 @@
     <!-- Center Start Camera Box -->
     <div id="centerCamBox">
       <button class="primary-cta" onclick="startCamera()">START CAMERA</button>
-      <div id="camMsg">v23 • Loading JS...</div>
+      <div id="camMsg">v24 • Loading JS...</div>
     </div>
 
     <!-- Bottom HUD -->
@@ -228,7 +250,7 @@
   <div id="drawerBackdrop" class="hidden" onclick="if(event.target===this) closeDrawer()">
     <div class="drawer-panel">
       <div class="drawer-hdr">
-        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600 (v23)</div>
+        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600 (v24)</div>
         <button class="done-btn" onclick="closeDrawer()">DONE</button>
       </div>
       <div class="drawer-body">
@@ -237,7 +259,7 @@
             <button id="connectBtn" class="opt-btn active" onclick="connectVTB()">Connect VTB-FOC BLE</button>
             <button id="demoBtn" class="opt-btn" onclick="toggleDemo()">Demo Sim: OFF</button>
           </div>
-          <div id="diagLog">v23 Ready</div>
+          <div id="diagLog">v24 Ready</div>
         </div>
 
         <div class="sec-box">
@@ -324,6 +346,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=23"></script>
+  <script src="app.js?v=24"></script>
 </body>
 </html>
