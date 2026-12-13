@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="VTB Dash" />
-  <title>Surron VTB Pegasus 96V • v11</title>
+  <title>Surron VTB Pegasus 96V • v12</title>
   <style>
     :root {
       --bg: #05070b;
@@ -25,7 +25,7 @@
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      -webkit-tap-highlight-color: rgba(0, 229, 255, 0.25);
+      -webkit-tap-highlight-color: rgba(0, 229, 255, 0.28);
     }
 
     html, body {
@@ -444,7 +444,7 @@
 
     <div class="center-area" id="centerCamBox">
       <button type="button" class="start-cam-pill" onclick="startCamera()">START CAMERA</button>
-      <div class="cam-status-msg" id="camMsg">v11 Ready • Tap START CAMERA or ⚙</div>
+      <div class="cam-status-msg" id="camMsg">v12 Ready • Tap START CAMERA or ⚙</div>
     </div>
 
     <div class="bottom-hud">
@@ -473,7 +473,7 @@
   <div class="drawer-backdrop hidden" id="drawerBackdrop" onclick="if(event.target===this) closeDrawer()">
     <div class="settings-drawer">
       <div class="drawer-hdr">
-        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600 (v11)</div>
+        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600 (v12)</div>
         <button type="button" class="close-btn" onclick="closeDrawer()">DONE</button>
       </div>
 
@@ -482,7 +482,7 @@
         <button type="button" class="btn-secondary" id="demoBtn" onclick="toggleDemo()">Demo Sim: OFF</button>
       </div>
 
-      <div class="diag-log" id="diagLog">v11 Ready • Tap Connect VTB-FOC BLE or Demo Sim: ON</div>
+      <div class="diag-log" id="diagLog">v12 Ready • Tap Connect VTB-FOC BLE or Demo Sim: ON</div>
 
       <div class="sec-box">
         <div class="sec-lbl">
@@ -580,6 +580,22 @@
   </div>
 
   <script>
+    window.onerror = function(msg, url, line) {
+      var cm = document.getElementById("camMsg");
+      if (cm) cm.textContent = "JS Err L" + line + ": " + msg;
+      var dl = document.getElementById("diagLog");
+      if (dl) dl.textContent = "JS Err L" + line + ": " + msg;
+      return false;
+    };
+
+    function setClassFlag(el, cls, active) {
+      if (!el) return;
+      var cur = el.getAttribute("class") || "";
+      var parts = cur.split(/\s+/).filter(function(c) { return c && c !== cls; });
+      if (active) parts.push(cls);
+      el.setAttribute("class", parts.join(" "));
+    }
+
     var VTB_MODES = [
       { id: 0, name: "EASYGO", kw: 10.0, phase: 220, rpm: 3500 },
       { id: 1, name: "ECO",    kw: 22.0, phase: 360, rpm: 5200 },
@@ -639,25 +655,25 @@
         state.rightTurn = !state.rightTurn;
         if (state.rightTurn) state.leftTurn = false;
       }
-      document.getElementById("leftTurnBtn").classList.toggle("turn-active", state.leftTurn);
-      document.getElementById("rightTurnBtn").classList.toggle("turn-active", state.rightTurn);
+      setClassFlag(document.getElementById("leftTurnBtn"), "turn-active", state.leftTurn);
+      setClassFlag(document.getElementById("rightTurnBtn"), "turn-active", state.rightTurn);
       logDiag("Turn: " + (state.leftTurn ? "LEFT" : (state.rightTurn ? "RIGHT" : "OFF")));
       sendBleJson({ left: state.leftTurn ? 1 : 0, right: state.rightTurn ? 1 : 0 });
     }
 
     function toggleHiBeam() {
       state.hiBeam = !state.hiBeam;
-      document.getElementById("hiBeamBtn").classList.toggle("hibeam-active", state.hiBeam);
+      setClassFlag(document.getElementById("hiBeamBtn"), "hibeam-active", state.hiBeam);
       logDiag("Hi-Beam: " + (state.hiBeam ? "ON" : "OFF"));
       sendBleJson({ hibeam: state.hiBeam ? 1 : 0 });
     }
 
     function openDrawer() {
-      document.getElementById("drawerBackdrop").classList.remove("hidden");
+      setClassFlag(document.getElementById("drawerBackdrop"), "hidden", false);
     }
 
     function closeDrawer() {
-      document.getElementById("drawerBackdrop").classList.add("hidden");
+      setClassFlag(document.getElementById("drawerBackdrop"), "hidden", true);
     }
 
     function setMode(idx, sendBle) {
@@ -665,7 +681,7 @@
       var m = VTB_MODES[idx];
       var btns = document.querySelectorAll("#modeSegBar .seg-btn");
       for (var i = 0; i < btns.length; i++) {
-        btns[i].classList.toggle("active", i === idx);
+        setClassFlag(btns[i], "active", i === idx);
       }
       document.getElementById("modeSpecLbl").textContent = m.kw.toFixed(1) + " kW / " + m.phase + "A Phase";
       document.getElementById("hudModePill").textContent = m.name + " • " + m.kw.toFixed(0) + "kW / " + m.phase + "A";
@@ -684,7 +700,7 @@
       state.regen = lvl;
       var btns = document.querySelectorAll("#regenSegBar .seg-btn");
       for (var i = 0; i < btns.length; i++) {
-        btns[i].classList.toggle("active", i === lvl);
+        setClassFlag(btns[i], "active", i === lvl);
       }
       document.getElementById("regenDescLbl").textContent = REGEN_LABELS[lvl];
       document.getElementById("hudRegenPill").textContent = "REG " + lvl;
@@ -718,9 +734,9 @@
 
     function setSpeedSource(src) {
       state.speedSource = src;
-      document.getElementById("srcAuto").classList.toggle("active", src === "AUTO");
-      document.getElementById("srcVtb").classList.toggle("active", src === "VTB");
-      document.getElementById("srcGps").classList.toggle("active", src === "GPS");
+      setClassFlag(document.getElementById("srcAuto"), "active", src === "AUTO");
+      setClassFlag(document.getElementById("srcVtb"), "active", src === "VTB");
+      setClassFlag(document.getElementById("srcGps"), "active", src === "GPS");
       renderHUD();
     }
 
@@ -740,7 +756,7 @@
     function toggleDemo() {
       state.demoMode = !state.demoMode;
       document.getElementById("demoBtn").textContent = "Demo Sim: " + (state.demoMode ? "ON" : "OFF");
-      document.getElementById("demoThrottleBox").classList.toggle("hidden", !state.demoMode);
+      setClassFlag(document.getElementById("demoThrottleBox"), "hidden", !state.demoMode);
       if (state.demoMode) {
         updateDemoThrottle(state.demoThrottle || 35);
         document.getElementById("demoSlider").value = state.demoThrottle;
@@ -819,7 +835,7 @@
           video.srcObject = stream;
           var p = video.play();
           if (p && p.catch) p.catch(function() {});
-          document.getElementById("centerCamBox").classList.add("hidden");
+          setClassFlag(document.getElementById("centerCamBox"), "hidden", true);
           logDiag("Camera live (" + facingMode + ")");
         })
         .catch(function(err) {
@@ -834,14 +850,14 @@
 
     function toggleMirror() {
       isMirrored = !isMirrored;
-      document.getElementById("camFeed").classList.toggle("mirrored", isMirrored);
-      document.getElementById("mirrorOptBtn").classList.toggle("active", isMirrored);
+      setClassFlag(document.getElementById("camFeed"), "mirrored", isMirrored);
+      setClassFlag(document.getElementById("mirrorOptBtn"), "active", isMirrored);
     }
 
     function toggleGuides() {
       showGuides = !showGuides;
-      document.getElementById("guidesOverlay").classList.toggle("hidden", !showGuides);
-      document.getElementById("guidesOptBtn").classList.toggle("active", showGuides);
+      setClassFlag(document.getElementById("guidesOverlay"), "hidden", !showGuides);
+      setClassFlag(document.getElementById("guidesOptBtn"), "active", showGuides);
     }
 
     function connectVTB() {
@@ -864,7 +880,7 @@
       })
       .then(function(server) {
         state.bleConnected = true;
-        document.getElementById("bleDot").classList.add("connected");
+        setClassFlag(document.getElementById("bleDot"), "connected", true);
         document.getElementById("bleStatusTxt").textContent = bleDevice.name || "VTB-FOC";
         document.getElementById("connectBtn").textContent = "Connected: " + (bleDevice.name || "VTB-FOC");
         return server.getPrimaryService(UART)
