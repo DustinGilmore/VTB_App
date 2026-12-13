@@ -1,5 +1,14 @@
-/* VTB Pegasus HUD v28 - app.js
-   Externalized JS file required by iOS Bluefy WKWebView for button & Web Bluetooth execution.
+/* VTB Pegasus HUD v29 - app.js
+   Decoded 61-byte Ventus VTB-FOC frame parser (FF FF FF 01 ... AA BB CC DD):
+   - Checksum: sum(bytes[0..55]) & 0xFF === bytes[56]
+   - Bytes 10..11 (uint16 BE / 10): Live Pack Voltage (e.g. 0x0426 = 106.2 V)
+   - Bytes 14..15 (uint16 BE / 10): Nominal Pack Voltage (0x03C0 = 96.0 V)
+   - Bytes 16..17 (int16 BE / 10): Battery / Bus Current (A)
+   - Bytes 18..19 (int16 BE / 10): Phase Current (A)
+   - Bytes 20..21 (uint16 BE): Motor RPM
+   - Bytes 44 (uint8): Active Ride Mode index
+   - Bytes 48 (uint8): Controller Temp (°F, 0x56 = 86°F)
+   - Bytes 50 (uint8): Motor Temp (°F, 0x54 = 84°F)
 */
 
 (function () {
@@ -12,6 +21,15 @@
     { name: "RACE", kw: 55.0, phaseA: 680 },
     { name: "BOOST", kw: 76.0, phaseA: 800 }
   ];
+
+  // Ventus VTB mode byte mapping (byte 44: 0x03 = EASYGO in your capture)
+  const VTB_MODE_BYTE_MAP = {
+    1: 1, // ECO
+    2: 2, // SPORT
+    3: 0, // EASYGO
+    4: 3, // RACE
+    5: 4  // BOOST
+  };
 
   const PACK_26S_CURVE = [
     { v: 109.2, pct: 100 },
@@ -81,7 +99,7 @@
       "bleSnifferLog", "pktCounterText",
       "speedSourceSelect", "regenToggleSelect", "sprocketRatioInput", "tireCircumferenceInput"
     ];
-    ids.forEach((id) => {
+    ids.forEach(function (id) {
       els[id] = document.getElementById(id);
     });
   }
@@ -330,10 +348,76 @@
     els.bleSnifferLog.scrollTop = els.bleSnifferLog.scrollHeight;
   }
 
+  function parseVentus61Frame(bytes, dataView) {
+    // Header: FF FF FF 01, Footer: AA BB CC DD (61 bytes total)
+    if (
+      bytes.length < 61 ||
+      bytes[0] !== 0xff ||
+      bytes[1] !== 0xff ||
+      bytes[2] !== 0xff ||
+      bytes[57] !== 0xaa ||
+      bytes[58] !== 0xbb ||
+      bytes[59] !== 0xcc ||
+      bytes[60] !== 0xdd
+    ) {
+      return false;
+    }
+
+    // Verify checksum: sum(bytes[0..55]) & 0xFF === bytes[56]
+    let sum = 0;
+    for (let i = 0; i < 56; i++) {
+      sum = (sum + bytes[i]) & 0xff;
+    }
+    if (sum !== bytes[56]) {
+      return false;
+    }
+
+    // 1. Live Pack Voltage at bytes 10..11 (Big-Endian uint16 / 10.0) -> e.g. 0x0426 = 106.2 V
+    const liveVolt = dataView.getUint16(10, false) / 10.0;
+    if (liveVolt > 40.0 && liveVolt < 130.0) {
+      state.voltage = liveVolt;
+      state.battPct = voltageTo26SPct(liveVolt);
+    }
+
+    // 2. Bus / Battery Current at bytes 16..17 (Big-Endian int16 / 10.0)
+    //    Phase Current at bytes 18..19 (Big-Endian int16 / 10.0)
+    const busAmps = dataView.getInt16(16, false) / 10.0;
+    const phaseAmps = dataView.getInt16(18, false) / 10.0;
+    state.currentA = Math.abs(phaseAmps) > 0 ? phaseAmps : busAmps;
+
+    // 3. Electrical Output Power (kW = Pack Voltage * Bus Current / 1000)
+    state.powerKw = Math.max(0, (state.voltage * Math.abs(busAmps)) / 1000.0);
+
+    // 4. Motor RPM / ERPM at bytes 20..21 (Big-Endian uint16)
+    state.rpm = dataView.getUint16(20, false);
+
+    // 5. Ride Mode sync at byte 44
+    const modeCode = bytes[44];
+    if (VTB_MODE_BYTE_MAP[modeCode] !== undefined && VTB_MODE_BYTE_MAP[modeCode] !== state.modeIdx) {
+      state.modeIdx = VTB_MODE_BYTE_MAP[modeCode];
+      renderMode();
+    }
+
+    // 6. Controller Temp (°F) at byte 48 (0x56 = 86°F) & Motor Temp (°F) at byte 50 (0x54 = 84°F)
+    const ctrlF = bytes[48];
+    const motorF = bytes[50];
+    if (ctrlF > 0 && ctrlF < 250) state.ctrlTempF = ctrlF;
+    if (motorF > 0 && motorF < 250) state.motorTempF = motorF;
+
+    renderTelemetry();
+    return true;
+  }
+
   function onBleData(uuidShort, dataView) {
     const bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, dataView.byteLength);
     logBlePacket(uuidShort, bytes);
 
+    // Primary: Ventus VTB-FOC 61-byte telemetry frame
+    if (parseVentus61Frame(bytes, dataView)) {
+      return;
+    }
+
+    // Fallback: UTF-8 JSON / ASCII text frames
     try {
       const text = new TextDecoder().decode(bytes).trim();
       if (text.startsWith("{") && text.endsWith("}")) {
@@ -373,24 +457,6 @@
         }
       }
     } catch (_) {}
-
-    if (bytes.length >= 12 && bytes[0] === 0xaa && bytes[1] === 0x55) {
-      const vRaw = dataView.getUint16(4, true) / 10.0;
-      const aRaw = dataView.getInt16(6, true) / 10.0;
-      const rpmRaw = dataView.getUint16(8, true);
-      if (vRaw > 40 && vRaw < 130) {
-        state.voltage = vRaw;
-        state.battPct = voltageTo26SPct(vRaw);
-      }
-      state.currentA = aRaw;
-      state.powerKw = Math.max(0, (state.voltage * Math.abs(aRaw)) / 1000);
-      state.rpm = rpmRaw;
-      if (bytes.length >= 14) {
-        state.ctrlTempF = Math.round((bytes[10] * 9) / 5 + 32);
-        state.motorTempF = Math.round((bytes[11] * 9) / 5 + 32);
-      }
-      renderTelemetry();
-    }
   }
 
   function updateBleStatus(connected, labelText) {
