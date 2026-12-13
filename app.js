@@ -13,16 +13,20 @@
     demoTimer: null,
     demoTick: 0,
 
-    // BLE handles
+    // BLE handles & full characteristic registry
     ctrlDevice: null,
     ctrlNotifyChar: null,
     ctrlWriteChar: null,
+    ctrlAllChars: [],
     bmsDevice: null,
     bmsNotifyChar: null,
     bmsWriteChar: null,
+    bmsAllChars: [],
     writesArmed: false,
     frameCount: 0,
     hexLogLines: [],
+    lastCtrlBytes: null,
+    lastBmsBytes: null,
 
     // Live Telemetry (VTB Max + Ryuga 81kW + Pegasus BMS)
     telemetry: {
@@ -194,31 +198,53 @@
     return Math.round((c * 9) / 5 + 32);
   }
 
-  function appendHexLog(prefix, bytes) {
-    state.frameCount += 1;
-    $("lbl-frame-count").textContent = String(state.frameCount);
-    var hex = [];
-    for (var i = 0; i < bytes.length; i++) {
-      var h = bytes[i].toString(16).toUpperCase();
-      hex.push(h.length < 2 ? "0" + h : h);
-    }
+  function appendLogLine(text) {
     var ts = new Date().toTimeString().split(" ")[0];
-    var line = "[" + ts + "] " + prefix + " (" + bytes.length + "B): " + hex.join(" ");
-    state.hexLogLines.push(line);
-    if (state.hexLogLines.length > 80) {
+    state.hexLogLines.push("[" + ts + "] " + text);
+    if (state.hexLogLines.length > 150) {
       state.hexLogLines.shift();
     }
     var logEl = $("ble-hex-log");
     if (logEl) {
-      logEl.textContent = state.hexLogLines.join("\n");
+      logEl.textContent = state.hexLogLines.join("
+");
       logEl.scrollTop = logEl.scrollHeight;
     }
+  }
+
+  function formatBytesWithDiff(bytes, prevBytes) {
+    var hex = [];
+    var diffs = [];
+    for (var i = 0; i < bytes.length; i++) {
+      var h = bytes[i].toString(16).toUpperCase();
+      if (h.length < 2) h = "0" + h;
+      if (prevBytes && i < prevBytes.length && prevBytes[i] !== bytes[i]) {
+        var ph = prevBytes[i].toString(16).toUpperCase();
+        if (ph.length < 2) ph = "0" + ph;
+        hex.push("[" + h + "]");
+        diffs.push("B" + i + ":" + ph + "->" + h);
+      } else {
+        hex.push(h);
+      }
+    }
+    var line = "(" + bytes.length + "B): " + hex.join(" ");
+    if (diffs.length > 0 && diffs.length <= 12) {
+      line += "  | Δ " + diffs.join(", ");
+    }
+    return line;
+  }
+
+  function appendHexLog(prefix, bytes, prevBytes) {
+    state.frameCount += 1;
+    $("lbl-frame-count").textContent = String(state.frameCount);
+    appendLogLine(prefix + " " + formatBytesWithDiff(bytes, prevBytes));
   }
 
   function parseVtbFocPacket(dataView) {
     var len = dataView.byteLength;
     var bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, len);
-    appendHexLog("CTRL RX", bytes);
+    appendHexLog("CTRL RX", bytes, state.lastCtrlBytes);
+    state.lastCtrlBytes = new Uint8Array(bytes);
 
     if (len < 61) return;
 
@@ -290,7 +316,8 @@
   function parsePegasusBmsPacket(dataView) {
     var len = dataView.byteLength;
     var bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, len);
-    appendHexLog("BMS RX", bytes);
+    appendHexLog("BMS RX", bytes, state.lastBmsBytes);
+    state.lastBmsBytes = new Uint8Array(bytes);
 
     var t = state.telemetry;
     t.bmsConnected = true;
@@ -370,15 +397,34 @@
     $("val-bms-cycles").textContent = t.bmsCycles !== null ? String(t.bmsCycles) : "--";
   }
 
+  // Broad BLE Service UUIDs (VTB FOC, Nordic UART, JBD/JK/ANT BMS, Standard GATT)
   var COMMON_BLE_SERVICES = [
     0xffe0,
+    0xffe5,
     0xfff0,
+    0xff00,
+    0x1800,
+    0x1801,
     0x180a,
     0x180f,
     "0000ffe0-0000-1000-8000-00805f9b34fb",
+    "0000ffe5-0000-1000-8000-00805f9b34fb",
     "0000fff0-0000-1000-8000-00805f9b34fb",
-    "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+    "0000ff00-0000-1000-8000-00805f9b34fb",
+    "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+    "0000ae30-0000-1000-8000-00805f9b34fb",
+    "0000fee7-0000-1000-8000-00805f9b34fb"
   ];
+
+  function describeCharProps(p) {
+    var list = [];
+    if (p.read) list.push("R");
+    if (p.write) list.push("W");
+    if (p.writeWithoutResponse) list.push("WNR");
+    if (p.notify) list.push("N");
+    if (p.indicate) list.push("I");
+    return list.join("/");
+  }
 
   async function connectBleRole(role) {
     if (!navigator.bluetooth) {
@@ -392,17 +438,27 @@
         optionalServices: COMMON_BLE_SERVICES
       });
 
+      var devName = device.name || "Unnamed BLE";
+      appendLogLine(role.toUpperCase() + " CONNECTING -> " + devName + " (" + device.id + ")");
+
       var server = await device.gatt.connect();
       var services = await server.getPrimaryServices();
-      var notifyChar = null;
+      var notifyChars = [];
       var writeChar = null;
+      var allChars = [];
 
       for (var i = 0; i < services.length; i++) {
-        var chars = await services[i].getCharacteristics();
+        var svc = services[i];
+        appendLogLine("  SVC: " + svc.uuid);
+        var chars = await svc.getCharacteristics();
         for (var j = 0; j < chars.length; j++) {
           var c = chars[j];
-          if ((c.properties.notify || c.properties.indicate) && !notifyChar) {
-            notifyChar = c;
+          var propsStr = describeCharProps(c.properties);
+          appendLogLine("    CHAR: " + c.uuid + " [" + propsStr + "]");
+          allChars.push({ uuid: c.uuid, svcUuid: svc.uuid, char: c, props: propsStr });
+
+          if (c.properties.notify || c.properties.indicate) {
+            notifyChars.push(c);
           }
           if ((c.properties.writeWithoutResponse || c.properties.write) && !writeChar) {
             writeChar = c;
@@ -410,35 +466,46 @@
         }
       }
 
+      var primaryNotify = notifyChars.length > 0 ? notifyChars[0] : null;
+
       if (role === "ctrl") {
         state.ctrlDevice = device;
-        state.ctrlNotifyChar = notifyChar;
+        state.ctrlNotifyChar = primaryNotify;
         state.ctrlWriteChar = writeChar;
+        state.ctrlAllChars = allChars;
         $("pill-ctrl").textContent = "CTRL: ON";
         $("pill-ctrl").className = "status-pill online";
 
         device.addEventListener("gattserverdisconnected", function () {
+          appendLogLine("CTRL DISCONNECTED: " + devName);
           $("pill-ctrl").textContent = "CTRL: OFF";
           $("pill-ctrl").className = "status-pill offline";
           state.ctrlNotifyChar = null;
           state.ctrlWriteChar = null;
         });
 
-        if (notifyChar) {
-          await notifyChar.startNotifications();
-          notifyChar.addEventListener("characteristicvaluechanged", function (ev) {
-            parseVtbFocPacket(ev.target.value);
-          });
+        for (var k = 0; k < notifyChars.length; k++) {
+          try {
+            await notifyChars[k].startNotifications();
+            notifyChars[k].addEventListener("characteristicvaluechanged", function (ev) {
+              parseVtbFocPacket(ev.target.value);
+            });
+            appendLogLine("  SUBSCRIBED CTRL NOTIFY: " + notifyChars[k].uuid);
+          } catch (subErr) {
+            appendLogLine("  NOTIFY SKIP (" + notifyChars[k].uuid + "): " + subErr.message);
+          }
         }
       } else {
         state.bmsDevice = device;
-        state.bmsNotifyChar = notifyChar;
+        state.bmsNotifyChar = primaryNotify;
         state.bmsWriteChar = writeChar;
+        state.bmsAllChars = allChars;
         state.telemetry.bmsConnected = true;
         $("pill-bms").textContent = "BMS: ON";
         $("pill-bms").className = "status-pill online";
 
         device.addEventListener("gattserverdisconnected", function () {
+          appendLogLine("BMS DISCONNECTED: " + devName);
           state.telemetry.bmsConnected = false;
           $("pill-bms").textContent = "BMS: OFF";
           $("pill-bms").className = "status-pill offline";
@@ -446,15 +513,21 @@
           state.bmsWriteChar = null;
         });
 
-        if (notifyChar) {
-          await notifyChar.startNotifications();
-          notifyChar.addEventListener("characteristicvaluechanged", function (ev) {
-            parsePegasusBmsPacket(ev.target.value);
-          });
+        for (var m = 0; m < notifyChars.length; m++) {
+          try {
+            await notifyChars[m].startNotifications();
+            notifyChars[m].addEventListener("characteristicvaluechanged", function (ev) {
+              parsePegasusBmsPacket(ev.target.value);
+            });
+            appendLogLine("  SUBSCRIBED BMS NOTIFY: " + notifyChars[m].uuid);
+          } catch (bmsSubErr) {
+            appendLogLine("  BMS NOTIFY SKIP (" + notifyChars[m].uuid + "): " + bmsSubErr.message);
+          }
         }
       }
     } catch (err) {
       if (err && err.name !== "NotFoundError") {
+        appendLogLine(role.toUpperCase() + " ERROR: " + err.message);
         alert("BLE Connection Error: " + err.message);
       }
     }
@@ -493,8 +566,9 @@
       } else {
         await charObj.writeValue(bytes);
       }
-      appendHexLog(target.toUpperCase() + " TX", bytes);
+      appendHexLog(target.toUpperCase() + " TX (" + charObj.uuid.slice(0, 8) + ")", bytes, null);
     } catch (e) {
+      appendLogLine(target.toUpperCase() + " TX ERROR: " + e.message);
       alert("BLE Write Failed: " + e.message);
     }
   }
@@ -866,14 +940,20 @@
       .map(function (pt) {
         return '      <trkpt lat="' + pt[0].toFixed(6) + '" lon="' + pt[1].toFixed(6) + '"></trkpt>';
       })
-      .join("\n");
+      .join("
+");
 
     var gpx =
-      '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      '<gpx version="1.1" creator="VTB Pegasus HUD">\n' +
-      "  <trk><name>Surron Ultra Bee VTB Ride</name><trkseg>\n" +
+      '<?xml version="1.0" encoding="UTF-8"?>
+' +
+      '<gpx version="1.1" creator="VTB Pegasus HUD">
+' +
+      "  <trk><name>Surron Ultra Bee VTB Ride</name><trkseg>
+" +
       trkpts +
-      "\n  </trkseg></trk>\n</gpx>";
+      "
+  </trkseg></trk>
+</gpx>";
 
     var blob = new Blob([gpx], { type: "application/gpx+xml" });
     var url = URL.createObjectURL(blob);
@@ -923,7 +1003,6 @@
     var speedVal = Math.round(isKmh ? t.speedMph * 1.60934 : t.speedMph);
     var speedUnit = isKmh ? "KM/H" : "MPH";
 
-    // Measure exact clearance for left & right side rails so nothing ever hides underneath them
     var leftRailEl = $("rail-left");
     var rightRailEl = $("rail-right");
     var leftRailW = leftRailEl ? leftRailEl.getBoundingClientRect().width : 72;
@@ -935,7 +1014,6 @@
     var safeW = Math.max(180, w - leftInset - rightInset);
     var centerX = leftInset + safeW / 2;
 
-    // 1. TOP TELEMETRY RIBBON (Centered strictly in the unobstructed area between rails)
     var topH = 34;
     ctx.fillStyle = "rgba(7, 10, 16, 0.78)";
     ctx.fillRect(0, 0, w, topH);
@@ -973,7 +1051,6 @@
     ctx.fillText(topSummary, centerX, topH / 2, safeW - 60);
     ctx.textAlign = "left";
 
-    // 2. BOTTOM RACING TELEMETRY STRIP (2-row compact grid in Split-Screen, 1-row in Full-Cam)
     var cols = [
       { label: speedUnit, val: String(speedVal), color: "#ffffff" },
       { label: "POWER", val: t.kw.toFixed(1) + " kW", color: "#00e5ff" },
@@ -1045,7 +1122,6 @@
     var ctx = canvas.getContext("2d");
 
     function frame() {
-      // Match canvas internal resolution 1:1 with its exact CSS display box so nothing ever crops!
       var rect = canvas.getBoundingClientRect();
       var targetW = Math.max(300, Math.round(rect.width || 640));
       var targetH = Math.max(240, Math.round(rect.height || 360));
@@ -1332,7 +1408,8 @@
     $("btn-send-hex").addEventListener("click", sendInjectedHex);
 
     $("btn-copy-log").addEventListener("click", function () {
-      var text = state.hexLogLines.join("\n") || "No BLE packets logged yet.";
+      var text = state.hexLogLines.join("
+") || "No BLE packets logged yet.";
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(function () {
           alert("Copied full BLE hex log to clipboard.");
