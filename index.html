@@ -5,688 +5,328 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#07090d" />
-  <title>VTB Pegasus HUD v34</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <title>VTB Pegasus HUD v35</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    :root {
-      --bg: #07090d;
-      --panel: rgba(12, 16, 24, 0.88);
-      --panel-solid: #0f141e;
-      --border: rgba(255, 255, 255, 0.14);
-      --accent: #00e5ff;
-      --accent-2: #ff5e1a;
-      --green: #00e676;
-      --warn: #ffab00;
-      --danger: #ff1744;
-      --text: #f3f6fb;
-      --muted: #8b9bb4;
-      --safe-top: env(safe-area-inset-top, 12px);
-      --safe-bottom: env(safe-area-inset-bottom, 12px);
-      --safe-left: env(safe-area-inset-left, 12px);
-      --safe-right: env(safe-area-inset-right, 12px);
-    }
-
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      width: 100%; height: 100%; overflow: hidden;
+      background: #07090e; color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none; -webkit-user-select: none;
     }
-
-    #app {
-      position: relative;
-      width: 100vw;
-      height: 100vh;
-      height: 100dvh;
-      overflow: hidden;
-    }
-
-    #cameraLayer, #mapLayer {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-    }
-
-    #cameraLayer {
-      display: none;
-      background: #000;
-    }
-
-    #cameraLayer.active {
-      display: block;
-    }
-
-    #cameraVideo {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-
-    #cameraPlaceholder {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      background: radial-gradient(circle at center, #131a26 0%, #07090d 100%);
-      color: var(--muted);
-      gap: 10px;
-      text-align: center;
-      padding: 20px;
-    }
-
     #map {
-      width: 100%;
-      height: 100%;
-      background: #090c12;
+      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
+      background: #0b0f17;
     }
-
-    /* Apply dark inversion directly on individual OSM tile images so iOS WKWebView never blanks out */
-    #map.dark-mode img.leaflet-tile {
-      -webkit-filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(92%);
-      filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(92%);
+    .map-dark .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(95%);
     }
+    .leaflet-control-attribution { display: none !important; }
+    .leaflet-control-zoom { display: none !important; }
 
-    .hud-vignette {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: 2;
-      background:
-        linear-gradient(to bottom, rgba(7,9,13,0.72) 0%, rgba(7,9,13,0) 24%),
-        linear-gradient(to top, rgba(7,9,13,0.85) 0%, rgba(7,9,13,0) 34%);
-    }
-
+    /* Top HUD Bar */
     #topHud {
-      position: absolute;
-      top: max(10px, var(--safe-top));
-      left: max(12px, var(--safe-left));
-      right: max(12px, var(--safe-right));
+      position: fixed;
+      top: calc(10px + env(safe-area-inset-top));
+      left: calc(12px + env(safe-area-inset-left));
+      right: calc(12px + env(safe-area-inset-right));
       z-index: 20;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: 8px;
       pointer-events: none;
     }
-
     .hud-group {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
       pointer-events: auto;
     }
-
-    .pill-btn {
-      background: var(--panel);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 12px;
-      padding: 8px 12px;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.4px;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-      touch-action: manipulation;
+    .pill {
+      background: rgba(11, 15, 25, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border-radius: 12px; padding: 7px 11px;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.3px;
+      display: inline-flex; align-items: center; gap: 6px;
+      color: #f1f5f9;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
     }
-
-    .pill-btn:active {
-      transform: scale(0.96);
+    button.pill {
+      cursor: pointer; touch-action: manipulation;
     }
-
-    .pill-btn.active-signal {
-      background: rgba(0, 230, 118, 0.22);
-      border-color: var(--green);
-      color: var(--green);
-      box-shadow: 0 0 14px rgba(0, 230, 118, 0.35);
+    button.pill:active { transform: scale(0.96); }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #ef4444;
+      box-shadow: 0 0 8px #ef4444;
     }
+    .dot.connected { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .pill-accent { border-color: rgba(56, 189, 248, 0.5); color: #38bdf8; }
+    .pill-warn { border-color: rgba(245, 158, 11, 0.5); color: #fbbf24; }
+    .pill-active { background: rgba(34, 197, 94, 0.22); border-color: #22c55e; color: #86efac; }
 
-    .pill-btn.active-beam {
-      background: rgba(0, 229, 255, 0.22);
-      border-color: var(--accent);
-      color: var(--accent);
-      box-shadow: 0 0 14px rgba(0, 229, 255, 0.35);
-    }
-
-    .pill-btn.active-mode {
-      border-color: var(--accent-2);
-      color: #fff;
-      background: linear-gradient(135deg, rgba(255,94,26,0.35), rgba(12,16,24,0.9));
-    }
-
-    .status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--danger);
-      display: inline-block;
-    }
-
-    .status-dot.connected {
-      background: var(--green);
-      box-shadow: 0 0 8px var(--green);
-    }
-
+    /* Map Controls on Middle-Right to avoid portrait top-bar overlap */
     #mapControls {
-      position: absolute;
-      right: max(12px, var(--safe-right));
-      top: 50%;
-      transform: translateY(-50%);
-      z-index: 18;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      pointer-events: auto;
+      position: fixed;
+      right: calc(12px + env(safe-area-inset-right));
+      top: 50%; transform: translateY(-50%);
+      z-index: 20;
+      display: flex; flex-direction: column; gap: 8px;
     }
-
-    #mapControls.hidden {
-      display: none;
+    .map-btn {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: rgba(11, 15, 25, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc; font-size: 18px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; touch-action: manipulation;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
     }
+    .map-btn:active { transform: scale(0.94); }
 
-    .map-ctrl-btn {
-      width: 42px;
-      height: 42px;
-      border-radius: 12px;
-      background: var(--panel);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid var(--border);
-      color: var(--text);
-      font-size: 18px;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-
-    .map-ctrl-btn:active {
-      transform: scale(0.94);
-      border-color: var(--accent);
-    }
-
-    .map-ctrl-btn.active-dark {
-      border-color: var(--accent);
-      color: var(--accent);
-      background: rgba(0, 229, 255, 0.16);
-    }
-
+    /* Center Speed & Power Cluster */
     #centerHud {
-      position: absolute;
-      left: max(14px, var(--safe-left));
-      bottom: calc(max(14px, var(--safe-bottom)) + 126px);
+      position: fixed;
+      left: calc(14px + env(safe-area-inset-left));
+      bottom: calc(116px + env(safe-area-inset-bottom));
       z-index: 15;
       pointer-events: none;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
+      display: flex; flex-direction: column; gap: 4px;
     }
-
-    .speed-row {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
+    .speed-row { display: flex; align-items: baseline; gap: 8px; }
+    #speedVal {
+      font-size: 74px; font-weight: 900; line-height: 0.92;
+      letter-spacing: -2px; color: #ffffff;
+      text-shadow: 0 4px 20px rgba(0, 0, 0, 0.85);
     }
-
-    #speedValue {
-      font-size: clamp(58px, 12vw, 88px);
-      font-weight: 900;
-      line-height: 0.92;
-      letter-spacing: -2px;
-      font-variant-numeric: tabular-nums;
-      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.85);
-    }
-
     .speed-unit {
-      font-size: 16px;
-      font-weight: 800;
-      color: var(--accent);
-      letter-spacing: 1.5px;
+      font-size: 16px; font-weight: 800; color: #38bdf8; letter-spacing: 1px;
       text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
     }
-
-    .sub-telemetry {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--text);
-      background: rgba(7, 9, 13, 0.78);
-      padding: 5px 10px;
-      border-radius: 8px;
-      border: 1px solid rgba(255,255,255,0.12);
-      width: fit-content;
+    #kwRow {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: rgba(11, 15, 25, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px; padding: 5px 10px; width: fit-content;
     }
+    #kwVal { font-size: 18px; font-weight: 800; color: #38bdf8; }
+    #ampsVal { font-size: 13px; font-weight: 700; color: #cbd5e1; }
+    #pitchVal { font-size: 12px; font-weight: 700; color: #94a3b8; }
 
+    /* Bottom Telemetry Strip */
     #bottomHud {
-      position: absolute;
-      left: max(12px, var(--safe-left));
-      right: max(12px, var(--safe-right));
-      bottom: max(12px, var(--safe-bottom));
+      position: fixed;
+      left: calc(12px + env(safe-area-inset-left));
+      right: calc(12px + env(safe-area-inset-right));
+      bottom: calc(12px + env(safe-area-inset-bottom));
       z-index: 20;
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 8px;
     }
-
     .stat-card {
-      background: var(--panel);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 10px 12px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      min-height: 74px;
+      background: rgba(11, 15, 25, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border-radius: 14px; padding: 9px 10px;
+      display: flex; flex-direction: column; justify-content: center;
     }
-
     .stat-label {
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.9px;
-      color: var(--muted);
-      text-transform: uppercase;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      font-size: 10px; font-weight: 700; color: #94a3b8;
+      text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 2px;
     }
+    .stat-val { font-size: 17px; font-weight: 800; color: #f8fafc; }
+    .stat-sub { font-size: 11px; font-weight: 600; color: #38bdf8; margin-top: 1px; }
 
-    .stat-val {
-      font-size: clamp(18px, 3.6vw, 24px);
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      margin-top: 2px;
-    }
-
-    .stat-sub {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-
-    .batt-bar {
-      width: 100%;
-      height: 5px;
-      background: rgba(255,255,255,0.12);
-      border-radius: 4px;
-      overflow: hidden;
-      margin-top: 5px;
-    }
-
-    .batt-fill {
-      height: 100%;
-      width: 0%;
-      background: linear-gradient(90deg, var(--accent-2), var(--green));
-      transition: width 0.25s ease;
-    }
-
-    @media (orientation: portrait) {
-      #bottomHud {
-        grid-template-columns: repeat(2, 1fr);
-      }
-      #centerHud {
-        bottom: calc(max(12px, var(--safe-bottom)) + 174px);
-      }
-    }
-
-    @media (orientation: landscape) and (max-height: 460px) {
-      #centerHud {
-        bottom: calc(max(10px, var(--safe-bottom)) + 84px);
-      }
-      #speedValue {
-        font-size: 54px;
-      }
-      .stat-card {
-        min-height: 64px;
-        padding: 8px 10px;
-      }
-    }
-
-    #settingsModal {
+    /* Ride Mode Quick Bar */
+    #modeBar {
       position: fixed;
-      inset: 0;
-      z-index: 100;
-      background: rgba(4, 6, 10, 0.88);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: max(14px, var(--safe-top)) max(14px, var(--safe-right)) max(14px, var(--safe-bottom)) max(14px, var(--safe-left));
+      left: calc(12px + env(safe-area-inset-left));
+      right: calc(12px + env(safe-area-inset-right));
+      bottom: calc(78px + env(safe-area-inset-bottom));
+      z-index: 20;
+      display: flex; gap: 6px; overflow-x: auto;
+    }
+    .mode-btn {
+      flex: 1; min-width: 62px; padding: 7px 6px;
+      border-radius: 10px;
+      background: rgba(11, 15, 25, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #cbd5e1; font-size: 11px; font-weight: 800;
+      text-align: center; cursor: pointer; touch-action: manipulation;
+    }
+    .mode-btn.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: #38bdf8; color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
     }
 
-    #settingsModal.open {
-      display: flex;
+    /* Settings & TX Command Drawer */
+    #settingsModal {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(5, 8, 15, 0.88);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      display: none; flex-direction: column;
+      padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+      overflow-y: auto;
     }
-
-    .modal-card {
-      width: 100%;
-      max-width: 680px;
-      max-height: 88dvh;
-      background: var(--panel-solid);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
-    }
-
+    #settingsModal.open { display: flex; }
     .modal-header {
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     }
-
-    .modal-header h2 {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 800;
-      letter-spacing: 0.4px;
+    .modal-title { font-size: 18px; font-weight: 800; color: #38bdf8; }
+    .panel {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px; padding: 12px; margin-bottom: 12px;
     }
-
-    .modal-body {
-      padding: 16px 18px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
+    .panel h3 {
+      font-size: 12px; text-transform: uppercase; letter-spacing: 0.7px;
+      color: #94a3b8; margin-bottom: 8px;
     }
-
-    .section-box {
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .section-title {
-      font-size: 12px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
-      color: var(--accent);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .btn-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
     .action-btn {
-      background: #1a2333;
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 10px;
-      padding: 9px 14px;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-      touch-action: manipulation;
+      padding: 9px 12px; border-radius: 10px;
+      background: #1e293b; border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc; font-size: 12px; font-weight: 700;
+      cursor: pointer; touch-action: manipulation;
     }
-
-    .action-btn.primary {
-      background: var(--accent);
-      color: #05080d;
-      border-color: var(--accent);
+    .action-btn.primary { background: #0284c7; border-color: #38bdf8; }
+    .action-btn.danger { background: #991b1b; border-color: #ef4444; }
+    .tx-input-row { display: flex; gap: 8px; margin-top: 8px; }
+    .tx-input {
+      flex: 1; background: #090d16; border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 10px; padding: 9px 10px; color: #f8fafc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
     }
-
-    .action-btn.danger {
-      background: rgba(255, 23, 68, 0.18);
-      border-color: var(--danger);
-      color: #ff6b81;
+    #bleLog {
+      width: 100%; height: 150px; overflow-y: auto;
+      background: #060911; border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px; padding: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; line-height: 1.4; color: #86efac;
+      white-space: pre-wrap; word-break: break-all;
     }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
+    @media (max-width: 520px) {
+      #speedVal { font-size: 62px; }
+      .stat-val { font-size: 15px; }
     }
-
-    .field-group {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .field-group input, .field-group select {
-      background: #080b11;
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 8px 10px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 600;
-    }
-
-    #bleSnifferLog {
-      background: #05070a;
-      border: 1px solid rgba(0, 229, 255, 0.25);
-      border-radius: 10px;
-      padding: 10px;
-      height: 210px;
-      overflow-y: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 11px;
-      line-height: 1.45;
-      color: #cfe3ff;
-      user-select: text;
-      -webkit-user-select: text;
-      white-space: pre-wrap;
-      word-break: break-all;
-    }
-
-    .pkt-line {
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-      padding: 4px 0;
-    }
-
-    .pkt-meta { color: var(--accent); font-weight: 700; }
-    .pkt-hex { color: #a5f3fc; }
-    .pkt-ascii { color: #fcd34d; }
   </style>
 </head>
-<body>
-  <div id="app">
-    <div id="mapLayer">
-      <div id="map" class="dark-mode"></div>
-    </div>
+<body class="map-dark">
 
-    <div id="cameraLayer">
-      <video id="cameraVideo" autoplay playsinline muted></video>
-      <div id="cameraPlaceholder">
-        <div style="font-size: 15px; font-weight: 700; color: #f3f6fb;">Dashcam Standby</div>
-        <div style="font-size: 12px; max-width: 260px;">Tap "Start Camera" in Settings or switch back to MAP view.</div>
-        <button id="quickCamStartBtn" class="action-btn primary" type="button">Start Camera</button>
+  <div id="map"></div>
+
+  <!-- Top HUD -->
+  <div id="topHud">
+    <div class="hud-group">
+      <button id="btnConnect" class="pill pill-accent" type="button">
+        <span id="bleDot" class="dot"></span>
+        <span id="bleText">Connect VTB-FOC</span>
+      </button>
+      <div class="pill">
+        <span id="activeModeBadge">MODE: --</span>
+      </div>
+      <div class="pill" id="wheelieBadge">
+        <span>WHEELIE: --</span>
       </div>
     </div>
 
-    <div class="hud-vignette"></div>
-
-    <header id="topHud">
-      <div class="hud-group">
-        <button id="leftSignalBtn" class="pill-btn" type="button" aria-label="Left Signal">◀</button>
-        <button id="highBeamBtn" class="pill-btn" type="button">HI-BEAM</button>
-        <button id="rightSignalBtn" class="pill-btn" type="button" aria-label="Right Signal">▶</button>
-        <button id="viewToggleBtn" class="pill-btn" type="button">MAP / CAM</button>
-      </div>
-
-      <div class="hud-group">
-        <button id="rideModeBtn" class="pill-btn active-mode" type="button">SPORT • 35kW</button>
-        <button id="bleQuickBtn" class="pill-btn" type="button">
-          <span id="bleDot" class="status-dot"></span>
-          <span id="bleLabel">VTB-FOC</span>
-        </button>
-        <button id="settingsBtn" class="pill-btn" type="button" aria-label="Settings">⚙</button>
-      </div>
-    </header>
-
-    <div id="mapControls">
-      <button id="zoomInBtn" class="map-ctrl-btn" type="button" aria-label="Zoom In">+</button>
-      <button id="zoomOutBtn" class="map-ctrl-btn" type="button" aria-label="Zoom Out">−</button>
-      <button id="recenterBtn" class="map-ctrl-btn" type="button" aria-label="Recenter Map">◎</button>
-      <button id="mapThemeBtn" class="map-ctrl-btn active-dark" type="button" aria-label="Toggle Map Theme" title="Toggle Dark/Light Map">◐</button>
-    </div>
-
-    <section id="centerHud">
-      <div class="speed-row">
-        <div id="speedValue">0</div>
-        <div class="speed-unit" id="speedUnitLabel">MPH • GPS</div>
-      </div>
-      <div class="sub-telemetry">
-        <span id="modeLimitBadge">MODE: SPORT • 35kW / 520A</span>
-        <span>•</span>
-        <span id="ebsBadge">EBS: 0A</span>
-        <span>•</span>
-        <span id="pitchBadge">PITCH: -3°</span>
-      </div>
-    </section>
-
-    <footer id="bottomHud">
-      <div class="stat-card">
-        <div class="stat-label">
-          <span>BATTERY • 26S</span>
-          <span id="battPctText">--%</span>
-        </div>
-        <div class="stat-val" id="battVoltText">96.0 V</div>
-        <div class="batt-bar"><div class="batt-fill" id="battFillBar"></div></div>
-      </div>
-
-      <div class="stat-card">
-        <div class="stat-label">
-          <span>OUTPUT POWER</span>
-          <span id="phaseAmpText">0 A</span>
-        </div>
-        <div class="stat-val" id="powerKwText">0.0 kW</div>
-        <div class="stat-sub" id="rpmText">0 RPM</div>
-      </div>
-
-      <div class="stat-card">
-        <div class="stat-label">
-          <span>TEMPS (CTRL / MTR)</span>
-          <span>°F</span>
-        </div>
-        <div class="stat-val" id="tempText">68° / 62°</div>
-        <div class="stat-sub" id="tempStatusText">NOMINAL</div>
-      </div>
-
-      <div class="stat-card">
-        <div class="stat-label">
-          <span>TRIP / ODO</span>
-          <span id="gpsFixText">GPS WAIT</span>
-        </div>
-        <div class="stat-val" id="tripDistText">0.00 mi</div>
-        <div class="stat-sub" id="odoText">ODO 40 mi • MAX 0</div>
-      </div>
-    </footer>
-  </div>
-
-  <div id="settingsModal" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2>VTB Pegasus v34 • Settings &amp; BLE Sniffer</h2>
-        <button id="closeSettingsBtn" class="action-btn" type="button">Done</button>
-      </div>
-      <div class="modal-body">
-        <div class="section-box">
-          <div class="section-title">
-            <span>Bluetooth &amp; Camera Controls</span>
-            <span id="bleConnStateText" style="color: var(--muted);">Disconnected</span>
-          </div>
-          <div class="btn-row">
-            <button id="connectBleBtn" class="action-btn primary" type="button">Connect VTB-FOC BLE</button>
-            <button id="disconnectBleBtn" class="action-btn danger" type="button">Disconnect</button>
-            <button id="toggleCamBtn" class="action-btn" type="button">Start / Stop Camera</button>
-            <button id="resetTripBtn" class="action-btn" type="button">Reset Trip</button>
-          </div>
-        </div>
-
-        <div class="section-box">
-          <div class="section-title">
-            <span>Live BLE Packet Sniffer (Hex + ASCII)</span>
-            <span id="pktCounterText">0 frames</span>
-          </div>
-          <div style="font-size: 12px; color: var(--muted);">
-            Displays incoming notify frames from all hooked BLE characteristics.
-          </div>
-          <div class="btn-row">
-            <button id="snifferPauseBtn" class="action-btn" type="button">Pause Stream</button>
-            <button id="snifferClearBtn" class="action-btn" type="button">Clear Log</button>
-            <button id="snifferCopyBtn" class="action-btn" type="button">Copy Last 20 Frames</button>
-          </div>
-          <div id="bleSnifferLog">Waiting for VTB-FOC notify packets...</div>
-        </div>
-
-        <div class="section-box">
-          <div class="section-title"><span>Speed Source, Map &amp; Calibration</span></div>
-          <div class="grid-2">
-            <div class="field-group">
-              <label for="speedSourceSelect">Speed Source</label>
-              <select id="speedSourceSelect">
-                <option value="GPS">GPS Speedometer</option>
-                <option value="RPM">Controller ERPM / RPM</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label for="mapThemeSelect">Map Theme</label>
-              <select id="mapThemeSelect">
-                <option value="DARK" selected>Dark Mode (Night HUD)</option>
-                <option value="LIGHT">Daylight Map</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label for="sprocketRatioInput">Gear / Sprocket Ratio</label>
-              <input id="sprocketRatioInput" type="number" step="0.01" value="4.15" />
-            </div>
-            <div class="field-group">
-              <label for="tireCircumferenceInput">Rear Tire Circumference (mm)</label>
-              <input id="tireCircumferenceInput" type="number" step="1" value="1980" />
-            </div>
-          </div>
-        </div>
-      </div>
+    <div class="hud-group">
+      <button id="btnMapTheme" class="pill" type="button">Map: Dark</button>
+      <button id="btnMapLayer" class="pill" type="button">Layer: Street</button>
+      <button id="btnSettings" class="pill pill-warn" type="button">Settings</button>
     </div>
   </div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="app.js?v=34"></script>
+  <!-- Map Controls -->
+  <div id="mapControls">
+    <button id="btnZoomIn" class="map-btn" type="button">+</button>
+    <button id="btnZoomOut" class="map-btn" type="button">&minus;</button>
+    <button id="btnRecenter" class="map-btn" type="button">&#9678;</button>
+  </div>
+
+  <!-- Center Speed & Power -->
+  <div id="centerHud">
+    <div class="speed-row">
+      <div id="speedVal">0</div>
+      <div class="speed-unit">MPH</div>
+    </div>
+    <div id="kwRow">
+      <span id="kwVal">0.0 kW</span>
+      <span id="ampsVal">0.0 A</span>
+      <span id="pitchVal">Pitch 0&deg;</span>
+    </div>
+  </div>
+
+  <!-- Ride Mode Quick Selector -->
+  <div id="modeBar">
+    <button class="mode-btn" data-mode="1" type="button">EASYGO</button>
+    <button class="mode-btn" data-mode="2" type="button">ECO</button>
+    <button class="mode-btn" data-mode="3" type="button">DAILY</button>
+    <button class="mode-btn" data-mode="4" type="button">SPORT</button>
+    <button class="mode-btn" data-mode="5" type="button">BOOST</button>
+  </div>
+
+  <!-- Bottom Telemetry Grid -->
+  <div id="bottomHud">
+    <div class="stat-card">
+      <div class="stat-label">26S Pack (96V)</div>
+      <div class="stat-val" id="battPctVal">--%</div>
+      <div class="stat-sub" id="voltVal">---.- V</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Controller</div>
+      <div class="stat-val" id="ctrlTempVal">--&deg;F</div>
+      <div class="stat-sub" id="rpmVal">0 RPM</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Motor</div>
+      <div class="stat-val" id="motTempVal">--&deg;F</div>
+      <div class="stat-sub" id="gpsStatusVal">GPS: Wait</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Trip / Version</div>
+      <div class="stat-val" id="tripVal">0.0 mi</div>
+      <div class="stat-sub">VTB HUD v35</div>
+    </div>
+  </div>
+
+  <!-- Settings & TX Command Modal -->
+  <div id="settingsModal">
+    <div class="modal-header">
+      <div class="modal-title">VTB Pegasus HUD v35 &bull; Settings &amp; BLE</div>
+      <button id="btnCloseSettings" class="pill" type="button">Close</button>
+    </div>
+
+    <div class="panel">
+      <h3>Wheelie Control &amp; Ride Modes (Byte 6 Bit 5)</h3>
+      <div class="btn-row">
+        <button id="btnWheelieOn" class="action-btn primary" type="button">Wheelie ON (0x60)</button>
+        <button id="btnWheelieOff" class="action-btn" type="button">Wheelie OFF (0x40)</button>
+        <button id="btnResetTrip" class="action-btn danger" type="button">Reset Trip</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>TX Binary Frame Tester (Hex)</h3>
+      <div class="tx-input-row">
+        <input id="txHexInput" class="tx-input" type="text" placeholder="e.g. FF FF FF 01 14 11 60 3C ..." />
+        <button id="btnSendHex" class="action-btn primary" type="button">Send TX</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Live BLE Packet Log (61-Byte Frame &amp; Checksum Byte 56)</h3>
+      <div class="btn-row" style="margin-bottom:8px;">
+        <button id="btnClearLog" class="action-btn" type="button">Clear Log</button>
+        <button id="btnTestPacket" class="action-btn" type="button">Simulate 61B Frame</button>
+      </div>
+      <div id="bleLog">Ready for Bluefy BLE connection...</div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js?v=35"></script>
 </body>
 </html>
