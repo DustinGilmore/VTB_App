@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#07090d" />
-  <title>VTB Pegasus HUD v32</title>
+  <title>VTB Pegasus HUD v34</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <style>
     :root {
@@ -92,7 +92,13 @@
     #map {
       width: 100%;
       height: 100%;
-      background: #0b0f17;
+      background: #090c12;
+    }
+
+    /* Apply dark inversion directly on individual OSM tile images so iOS WKWebView never blanks out */
+    #map.dark-mode img.leaflet-tile {
+      -webkit-filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(92%);
+      filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(92%);
     }
 
     .hud-vignette {
@@ -219,6 +225,12 @@
     .map-ctrl-btn:active {
       transform: scale(0.94);
       border-color: var(--accent);
+    }
+
+    .map-ctrl-btn.active-dark {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(0, 229, 255, 0.16);
     }
 
     #centerHud {
@@ -515,7 +527,7 @@
 <body>
   <div id="app">
     <div id="mapLayer">
-      <div id="map"></div>
+      <div id="map" class="dark-mode"></div>
     </div>
 
     <div id="cameraLayer">
@@ -538,7 +550,7 @@
       </div>
 
       <div class="hud-group">
-        <button id="rideModeBtn" class="pill-btn active-mode" type="button">BOOST • 76kW</button>
+        <button id="rideModeBtn" class="pill-btn active-mode" type="button">SPORT • 35kW</button>
         <button id="bleQuickBtn" class="pill-btn" type="button">
           <span id="bleDot" class="status-dot"></span>
           <span id="bleLabel">VTB-FOC</span>
@@ -551,7 +563,7 @@
       <button id="zoomInBtn" class="map-ctrl-btn" type="button" aria-label="Zoom In">+</button>
       <button id="zoomOutBtn" class="map-ctrl-btn" type="button" aria-label="Zoom Out">−</button>
       <button id="recenterBtn" class="map-ctrl-btn" type="button" aria-label="Recenter Map">◎</button>
-      <button id="mapThemeBtn" class="map-ctrl-btn" type="button" aria-label="Toggle Map Theme" title="Toggle Dark/Light Map">◐</button>
+      <button id="mapThemeBtn" class="map-ctrl-btn active-dark" type="button" aria-label="Toggle Map Theme" title="Toggle Dark/Light Map">◐</button>
     </div>
 
     <section id="centerHud">
@@ -560,7 +572,7 @@
         <div class="speed-unit" id="speedUnitLabel">MPH • GPS</div>
       </div>
       <div class="sub-telemetry">
-        <span id="modeLimitBadge">MODE: BOOST • 76kW / 800A</span>
+        <span id="modeLimitBadge">MODE: SPORT • 35kW / 520A</span>
         <span>•</span>
         <span id="ebsBadge">EBS: 0A</span>
         <span>•</span>
@@ -610,7 +622,7 @@
   <div id="settingsModal" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>VTB Pegasus v32 • Settings &amp; BLE Sniffer</h2>
+        <h2>VTB Pegasus v34 • Settings &amp; BLE Sniffer</h2>
         <button id="closeSettingsBtn" class="action-btn" type="button">Done</button>
       </div>
       <div class="modal-body">
@@ -656,8 +668,8 @@
             <div class="field-group">
               <label for="mapThemeSelect">Map Theme</label>
               <select id="mapThemeSelect">
-                <option value="DARK" selected>Dark Mode (Carto DarkMatter)</option>
-                <option value="LIGHT">Daylight Map (OSM)</option>
+                <option value="DARK" selected>Dark Mode (Night HUD)</option>
+                <option value="LIGHT">Daylight Map</option>
               </select>
             </div>
             <div class="field-group">
@@ -675,6 +687,6 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="app.js?v=32"></script>
+  <script src="app.js?v=34"></script>
 </body>
 </html>

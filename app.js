@@ -1,49 +1,51 @@
-/* VTB Pegasus HUD v32 - app.js
-   Exact calibration from stock VTB TFT display + Mode S / BOOST 61-byte capture:
-   - Byte 44 = 0x03 in Mode S / BOOST -> Mapped directly to BOOST (76.0 kW / 800 A)
-   - Byte 48 = 0x56 (86) -> Stock TFT shows 68°F (20°C): calibrated offset (-18°F -> 68°F)
-   - Byte 50 = 0x54 (84) -> Stock TFT shows 62°F (16.7°C): calibrated offset (-22°F -> 62°F)
-   - Byte 38..39 = 0xFD97 (-617) / 0xFD98 (-616) -> Stock TFT shows -3° pitch/incline
-   - Calibrated 26S VTB BMS SOC curve: 106.2 V = 92%
+/* VTB Pegasus HUD v33 - app.js
+   Exact diff decoded from Mode S (BOOST) vs Mode 3 (SPORT) captures:
+   - Byte 46 is the active Ride Mode byte!
+     * Mode S / BOOST capture: Byte 46 = 0x05 -> BOOST (76.0 kW / 800 A)
+     * Mode 3 / SPORT capture: Byte 46 = 0x03 -> SPORT (35.0 kW / 520 A)
+   - Byte 7 is active mode current/power ceiling: 0x5A (90) in BOOST vs 0x3C (60) in SPORT
+   - Bytes 14..15 scale with mode: 0x03C0 (960) in BOOST vs 0x030C (780) in SPORT
+   - Calibrated 26S SOC curve: 106.2 V = 92%, 105.8 V = 91%
 */
 
 (function () {
   "use strict";
 
   const RIDE_MODES = [
-    { name: "EASYGO", kw: 10.0, phaseA: 220 },
-    { name: "ECO", kw: 18.0, phaseA: 350 },
-    { name: "SPORT", kw: 35.0, phaseA: 520 },
+    { name: "BOOST", kw: 76.0, phaseA: 800 },
     { name: "RACE", kw: 55.0, phaseA: 680 },
-    { name: "BOOST", kw: 76.0, phaseA: 800 }
+    { name: "SPORT", kw: 35.0, phaseA: 520 },
+    { name: "ECO", kw: 18.0, phaseA: 350 },
+    { name: "EASYGO", kw: 10.0, phaseA: 220 }
   ];
 
-  // Verified from your Mode S / BOOST capture: byte 44 = 0x03 is Mode S / BOOST
-  const VTB_MODE_BYTE_MAP = {
-    0: 0, // EASYGO
-    1: 1, // ECO
-    2: 2, // SPORT / DRIVE
-    3: 4, // BOOST / Mode S
-    4: 3  // RACE
+  // Verified by comparing Mode S / BOOST (Byte 46 = 0x05) vs Mode 3 / SPORT (Byte 46 = 0x03)
+  const VTB_MODE_BYTE46_MAP = {
+    5: 0, // Mode S -> BOOST
+    4: 1, // Mode 4 -> RACE
+    3: 2, // Mode 3 -> SPORT
+    2: 3, // Mode 2 -> ECO
+    1: 4  // Mode 1 -> EASYGO
   };
 
-  // Calibrated 26S Li-Ion SOC curve matched to stock VTB TFT display (106.2 V = 92%)
+  // Calibrated 26S Li-Ion SOC curve matched to stock VTB TFT display (106.2V = 92%, 105.8V = 91%)
   const PACK_26S_VTB_CURVE = [
     { v: 109.2, pct: 100 },
     { v: 106.2, pct: 92 },
-    { v: 104.0, pct: 84 },
-    { v: 101.4, pct: 75 },
-    { v: 98.8, pct: 65 },
-    { v: 96.0, pct: 55 },
-    { v: 93.6, pct: 44 },
-    { v: 91.0, pct: 32 },
-    { v: 88.4, pct: 20 },
+    { v: 105.8, pct: 91 },
+    { v: 104.0, pct: 86 },
+    { v: 101.4, pct: 77 },
+    { v: 98.8, pct: 67 },
+    { v: 96.0, pct: 56 },
+    { v: 93.6, pct: 45 },
+    { v: 91.0, pct: 33 },
+    { v: 88.4, pct: 21 },
     { v: 85.8, pct: 10 },
     { v: 80.6, pct: 0 }
   ];
 
   const state = {
-    modeIdx: 4, // Default BOOST (Mode S)
+    modeIdx: 2,
     leftSignal: false,
     rightSignal: false,
     highBeam: false,
@@ -51,6 +53,8 @@
     darkMap: true,
     cameraStream: null,
     map: null,
+    darkTileLayer: null,
+    lightTileLayer: null,
     marker: null,
     routeLine: null,
     routeCoords: [],
@@ -113,11 +117,12 @@
       const hi = PACK_26S_VTB_CURVE[i];
       const lo = PACK_26S_VTB_CURVE[i + 1];
       if (v <= hi.v && v >= lo.v) {
+        if (hi.v === lo.v) return hi.pct;
         const ratio = (v - lo.v) / (hi.v - lo.v);
         return Math.round(lo.pct + ratio * (hi.pct - lo.pct));
       }
     }
-    return 55;
+    return 56;
   }
 
   function renderMode() {
@@ -173,12 +178,15 @@
 
   function setMapDarkTheme(isDark) {
     state.darkMap = isDark;
+    els.mapThemeSelect.value = isDark ? "DARK" : "LIGHT";
+    if (!state.map || !state.darkTileLayer || !state.lightTileLayer) return;
+
     if (isDark) {
-      els.map.classList.add("dark-tiles");
-      els.mapThemeSelect.value = "DARK";
+      if (state.map.hasLayer(state.lightTileLayer)) state.map.removeLayer(state.lightTileLayer);
+      if (!state.map.hasLayer(state.darkTileLayer)) state.darkTileLayer.addTo(state.map);
     } else {
-      els.map.classList.remove("dark-tiles");
-      els.mapThemeSelect.value = "LIGHT";
+      if (state.map.hasLayer(state.darkTileLayer)) state.map.removeLayer(state.darkTileLayer);
+      if (!state.map.hasLayer(state.lightTileLayer)) state.lightTileLayer.addTo(state.map);
     }
   }
 
@@ -195,9 +203,21 @@
       attributionControl: false
     }).setView([38.2431, -93.3796], 15);
 
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19
-    }).addTo(state.map);
+    state.darkTileLayer = L.tileLayer(
+      "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+      { subdomains: "abcd", maxZoom: 19 }
+    );
+
+    state.lightTileLayer = L.tileLayer(
+      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      { maxZoom: 19 }
+    );
+
+    if (state.darkMap) {
+      state.darkTileLayer.addTo(state.map);
+    } else {
+      state.lightTileLayer.addTo(state.map);
+    }
 
     const riderIcon = L.divIcon({
       className: "rider-dot",
@@ -410,18 +430,14 @@
     // 3. Motor RPM / ERPM at bytes 20..21 (uint16 BE)
     state.rpm = dataView.getUint16(20, false);
 
-    // 4. Pitch / Incline sensor at bytes 38..39 (signed int16 BE; 0xFD97 = -617 -> -3°)
-    const pitchRaw = dataView.getInt16(38, false);
-    state.pitchDeg = Math.round(pitchRaw / 205.0);
-
-    // 5. Ride Mode sync at byte 44 (0x03 = BOOST / Mode S)
-    const modeCode = bytes[44];
-    if (VTB_MODE_BYTE_MAP[modeCode] !== undefined && VTB_MODE_BYTE_MAP[modeCode] !== state.modeIdx) {
-      state.modeIdx = VTB_MODE_BYTE_MAP[modeCode];
+    // 4. Ride Mode sync at byte 46 (0x05 = Mode S / BOOST, 0x03 = Mode 3 / SPORT)
+    const modeCode = bytes[46];
+    if (VTB_MODE_BYTE46_MAP[modeCode] !== undefined && VTB_MODE_BYTE46_MAP[modeCode] !== state.modeIdx) {
+      state.modeIdx = VTB_MODE_BYTE46_MAP[modeCode];
       renderMode();
     }
 
-    // 6. Calibrated Controller & Motor Temp (°F) matched to stock VTB TFT (0x56 -> 68°F, 0x54 -> 62°F)
+    // 5. Calibrated Controller & Motor Temp (°F) matched to stock VTB TFT (0x56 -> 68°F, 0x54 -> 62°F)
     const rawCtrl = bytes[48];
     const rawMotor = bytes[50];
     if (rawCtrl > 0 && rawCtrl < 250) {
@@ -673,7 +689,6 @@
   function boot() {
     cacheElements();
     bindEvents();
-    setMapDarkTheme(true);
     renderMode();
     renderTelemetry();
     initMap();
