@@ -445,7 +445,6 @@ function drawRouteMap() {
     }
   }
 
-  // Radar Rings
   ctx.save();
   ctx.strokeStyle = "rgba(0, 229, 255, 0.18)";
   ctx.lineWidth = 1.5 * dpr;
@@ -621,7 +620,6 @@ function toggleGuides() {
   setClassFlag(document.getElementById("guidesOptBtn"), "active", showGuides);
 }
 
-/* Bluefy-Safe Web Bluetooth Connection with Automatic GATT Discovery */
 function connectVTB() {
   if (!navigator.bluetooth) {
     logBle("ERROR: navigator.bluetooth missing. Open this URL in the Bluefy browser app.");
@@ -661,8 +659,6 @@ function connectVTB() {
     if (!services || services.length === 0) {
       throw new Error("No GATT services exposed on device");
     }
-    var svcIds = [];
-    for (var i = 0; i < services.length; i++) svcIds.push(services[i].uuid);
     logBle("Found " + services.length + " service(s). Hooking characteristics...");
 
     var chain = Promise.resolve();
