@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var STORAGE_KEY = "vtb_pegasus_hud_v6";
+  var STORAGE_KEY = "vtb_pegasus_hud_v10";
 
   var state = {
     viewMode: "full-map", // "full-map" | "split" | "full-cam"
@@ -107,6 +107,7 @@
     try {
       var raw =
         localStorage.getItem(STORAGE_KEY) ||
+        localStorage.getItem("vtb_pegasus_hud_v6") ||
         localStorage.getItem("vtb_pegasus_hud_v4") ||
         localStorage.getItem("vtb_pegasus_hud_v2") ||
         localStorage.getItem("vtb_pegasus_hud_v1");
@@ -885,6 +886,9 @@
     }, 3000);
   }
 
+  // =========================================================================
+  // CAMERA STREAM, ADAPTIVE RACING OVERLAY & RECORDING
+  // =========================================================================
   function stopCameraTracks() {
     if (state.mediaStream) {
       state.mediaStream.getTracks().forEach(function (track) {
@@ -919,82 +923,120 @@
     var speedVal = Math.round(isKmh ? t.speedMph * 1.60934 : t.speedMph);
     var speedUnit = isKmh ? "KM/H" : "MPH";
 
-    ctx.fillStyle = "rgba(7, 10, 16, 0.72)";
-    ctx.fillRect(0, 0, w, 38);
+    // Measure exact clearance for left & right side rails so nothing ever hides underneath them
+    var leftRailEl = $("rail-left");
+    var rightRailEl = $("rail-right");
+    var leftRailW = leftRailEl ? leftRailEl.getBoundingClientRect().width : 72;
+    var rightRailW = rightRailEl ? rightRailEl.getBoundingClientRect().width : 72;
+
+    var isSplit = state.viewMode === "split";
+    var leftInset = isSplit ? 8 : leftRailW + 8;
+    var rightInset = rightRailW + 8;
+    var safeW = Math.max(180, w - leftInset - rightInset);
+    var centerX = leftInset + safeW / 2;
+
+    // 1. TOP TELEMETRY RIBBON (Centered strictly in the unobstructed area between rails)
+    var topH = 34;
+    ctx.fillStyle = "rgba(7, 10, 16, 0.78)";
+    ctx.fillRect(0, 0, w, topH);
     ctx.strokeStyle = "rgba(0, 229, 255, 0.45)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(0, 38);
-    ctx.lineTo(w, 38);
+    ctx.moveTo(0, topH);
+    ctx.lineTo(w, topH);
     ctx.stroke();
 
-    ctx.font = "800 12px -apple-system, BlinkMacSystemFont, sans-serif";
     ctx.textBaseline = "middle";
+    ctx.font = "800 11px -apple-system, BlinkMacSystemFont, sans-serif";
 
     if (state.signalLeft && Math.floor(Date.now() / 350) % 2 === 0) {
       ctx.fillStyle = "#00e676";
-      ctx.fillText("◀ LEFT", 136, 19);
-    }
-    if (state.highBeam) {
-      ctx.fillStyle = "#448aff";
-      ctx.fillText("≡D HI-BEAM", 204, 19);
-    }
-    if (state.signalRight && Math.floor(Date.now() / 350) % 2 === 0) {
-      ctx.fillStyle = "#00e676";
-      ctx.textAlign = "right";
-      ctx.fillText("RIGHT ▶", w - 136, 19);
       ctx.textAlign = "left";
+      ctx.fillText("◀ L", leftInset, topH / 2);
+    }
+
+    var rightFlags = [];
+    if (state.highBeam) rightFlags.push("≡D");
+    if (state.signalRight && Math.floor(Date.now() / 350) % 2 === 0) rightFlags.push("R ▶");
+    if (rightFlags.length) {
+      ctx.fillStyle = state.signalRight ? "#00e676" : "#448aff";
+      ctx.textAlign = "right";
+      ctx.fillText(rightFlags.join(" "), w - rightInset, topH / 2);
     }
 
     ctx.fillStyle = "#00e5ff";
-    var recTag = state.isRecording ? " ● REC" : "";
-    var headerText =
-      "VTB MAX • " +
-      t.rideMode +
-      " • " +
-      t.volts.toFixed(1) +
-      "V • " +
-      new Date().toLocaleTimeString() +
-      recTag;
     ctx.textAlign = "center";
-    ctx.fillText(headerText, w / 2, 19);
+    var recTag = state.isRecording ? " ● REC" : "";
+    var topSummary = isSplit
+      ? t.rideMode + " • " + t.volts.toFixed(1) + "V" + recTag
+      : "VTB MAX • " + t.rideMode + " • " + t.volts.toFixed(1) + "V • " + new Date().toLocaleTimeString() + recTag;
+    ctx.fillText(topSummary, centerX, topH / 2, safeW - 60);
     ctx.textAlign = "left";
 
-    var barH = 60;
-    var y0 = h - barH;
-    var leftPad = state.viewMode === "full-cam" ? 132 : 6;
-    var rightPad = state.viewMode === "full-cam" ? 132 : 6;
-    var innerW = Math.max(200, w - leftPad - rightPad);
-
-    ctx.fillStyle = "rgba(7, 10, 16, 0.78)";
-    ctx.fillRect(0, y0, w, barH);
-    ctx.beginPath();
-    ctx.moveTo(0, y0);
-    ctx.lineTo(w, y0);
-    ctx.stroke();
-
+    // 2. BOTTOM RACING TELEMETRY STRIP (2-row compact grid in Split-Screen, 1-row in Full-Cam)
     var cols = [
       { label: speedUnit, val: String(speedVal), color: "#ffffff" },
       { label: "POWER", val: t.kw.toFixed(1) + " kW", color: "#00e5ff" },
-      { label: "PACK / PHASE", val: t.battAmps.toFixed(0) + "A / " + t.phaseAmps + "A", color: "#ffab00" },
+      { label: "PACK/PHASE", val: t.battAmps.toFixed(0) + "A/" + t.phaseAmps + "A", color: "#ffab00" },
       { label: "BATTERY", val: t.socPct !== null ? t.socPct + "%" : "--", color: "#00e676" },
-      { label: "CTRL / MOT", val: (t.ctrlTempF || "--") + "° / " + (t.motorTempF || "--") + "°F", color: "#f3f6fc" },
+      { label: "CTRL/MOT", val: (t.ctrlTempF || "--") + "°/" + (t.motorTempF || "--") + "°F", color: "#f3f6fc" },
       { label: "PITCH", val: t.pitchDeg + "°", color: t.wheelieActive ? "#ff1744" : "#8b98b0" }
     ];
 
-    var colW = innerW / cols.length;
-    for (var i = 0; i < cols.length; i++) {
-      var cx = leftPad + colW * i + colW / 2;
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#8b98b0";
-      ctx.font = "700 9px -apple-system, BlinkMacSystemFont, sans-serif";
-      ctx.fillText(cols[i].label, cx, y0 + 18);
+    if (isSplit) {
+      var barH = 84;
+      var y0 = h - barH;
+      ctx.fillStyle = "rgba(7, 10, 16, 0.84)";
+      ctx.fillRect(0, y0, w, barH);
+      ctx.beginPath();
+      ctx.moveTo(0, y0);
+      ctx.lineTo(w, y0);
+      ctx.stroke();
 
-      ctx.fillStyle = cols[i].color;
-      ctx.font = "900 16px -apple-system, BlinkMacSystemFont, sans-serif";
-      ctx.fillText(cols[i].val, cx, y0 + 42);
+      var gridCols = 3;
+      var cellW = safeW / gridCols;
+      var rowH = barH / 2;
+
+      for (var i = 0; i < cols.length; i++) {
+        var r = Math.floor(i / gridCols);
+        var c = i % gridCols;
+        var cx = leftInset + c * cellW + cellW / 2;
+        var ry = y0 + r * rowH;
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#8b98b0";
+        ctx.font = "700 8px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(cols[i].label, cx, ry + 12, cellW - 6);
+
+        ctx.fillStyle = cols[i].color;
+        ctx.font = "900 13px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(cols[i].val, cx, ry + 28, cellW - 6);
+      }
+      ctx.textAlign = "left";
+    } else {
+      var fullBarH = 58;
+      var fy0 = h - fullBarH;
+      ctx.fillStyle = "rgba(7, 10, 16, 0.82)";
+      ctx.fillRect(0, fy0, w, fullBarH);
+      ctx.beginPath();
+      ctx.moveTo(0, fy0);
+      ctx.lineTo(w, fy0);
+      ctx.stroke();
+
+      var colW = safeW / cols.length;
+      for (var j = 0; j < cols.length; j++) {
+        var fcx = leftInset + colW * j + colW / 2;
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#8b98b0";
+        ctx.font = "700 9px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(cols[j].label, fcx, fy0 + 17, colW - 6);
+
+        ctx.fillStyle = cols[j].color;
+        ctx.font = "900 15px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(cols[j].val, fcx, fy0 + 40, colW - 6);
+      }
+      ctx.textAlign = "left";
     }
-    ctx.textAlign = "left";
   }
 
   function startCanvasRenderLoop() {
@@ -1003,9 +1045,10 @@
     var ctx = canvas.getContext("2d");
 
     function frame() {
+      // Match canvas internal resolution 1:1 with its exact CSS display box so nothing ever crops!
       var rect = canvas.getBoundingClientRect();
-      var targetW = Math.max(640, Math.round(rect.width || 1280));
-      var targetH = Math.max(360, Math.round(rect.height || 720));
+      var targetW = Math.max(300, Math.round(rect.width || 640));
+      var targetH = Math.max(240, Math.round(rect.height || 360));
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
@@ -1031,10 +1074,17 @@
         ctx.drawImage(video, dx, dy, dw, dh);
         ctx.restore();
       } else {
+        var leftRailEl = $("rail-left");
+        var rightRailEl = $("rail-right");
+        var lW = state.viewMode === "split" ? 8 : (leftRailEl ? leftRailEl.getBoundingClientRect().width : 72) + 8;
+        var rW = (rightRailEl ? rightRailEl.getBoundingClientRect().width : 72) + 8;
+        var visCenterX = lW + Math.max(120, canvas.width - lW - rW) / 2;
+
         ctx.fillStyle = "#8b98b0";
-        ctx.font = "700 14px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.font = "700 12px -apple-system, BlinkMacSystemFont, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("CAMERA STANDBY — RACING TELEMETRY OVERLAY ACTIVE", canvas.width / 2, canvas.height / 2);
+        ctx.fillText("CAMERA STANDBY", visCenterX, canvas.height / 2 - 8);
+        ctx.fillText("RACING OVERLAY ACTIVE", visCenterX, canvas.height / 2 + 10);
         ctx.textAlign = "left";
       }
 
@@ -1129,6 +1179,9 @@
     }, 500);
   }
 
+  // =========================================================================
+  // VIEW MODES, INDICATORS & UI BINDINGS
+  // =========================================================================
   function setViewMode(mode) {
     state.viewMode = mode;
     document.body.classList.remove("mode-full-map", "mode-full-cam", "mode-split");

@@ -9,7 +9,7 @@
   <title>VTB Pegasus HUD — Surron Ultra Bee</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body class="mode-full-map">
   <div id="portrait-guard" class="portrait-guard" aria-hidden="true">
@@ -33,7 +33,7 @@
     </section>
 
     <!-- LEFT RAIL: Flush to left: 0, Speedometer moved up above the Dynamic Island pill -->
-    <aside class="hud-side-rail hud-rail-left" aria-label="Left Edge Telemetry and Controls">
+    <aside id="rail-left" class="hud-side-rail hud-rail-left" aria-label="Left Edge Telemetry and Controls">
       <div class="rail-top-stack">
         <button id="btn-signal-left" class="rail-btn signal-btn" type="button" aria-label="Left Turn Signal">◀</button>
         <div class="rail-metric rail-metric-speed">
@@ -48,8 +48,8 @@
       </div>
     </aside>
 
-    <!-- RIGHT RAIL: Flush to right: 0, identical width to Left Rail, High Beam stacked under Right Signal -->
-    <aside class="hud-side-rail hud-rail-right" aria-label="Right Edge Telemetry and Controls">
+    <!-- RIGHT RAIL: Flush to right: 0, equal width to Left Rail, High Beam stacked under Right Signal -->
+    <aside id="rail-right" class="hud-side-rail hud-rail-right" aria-label="Right Edge Telemetry and Controls">
       <div class="rail-top-stack">
         <button id="btn-signal-right" class="rail-btn signal-btn" type="button" aria-label="Right Turn Signal">▶</button>
         <button id="btn-high-beam" class="rail-btn beam-btn" type="button" aria-label="High Beam Indicator">≡D</button>
@@ -226,6 +226,6 @@
   </aside>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
