@@ -27,6 +27,7 @@ var state = {
   rightTurn: false,
   hiBeam: false,
   mapOpen: false,
+  mapStyle: "DARK",
   speedUnit: "MPH",
   tempUnit: "F",
   speedSource: "AUTO",
@@ -126,8 +127,15 @@ function toggleMapView() {
   }
 }
 
+function toggleMapStyle() {
+  state.mapStyle = state.mapStyle === "DARK" ? "SAT" : (state.mapStyle === "SAT" ? "TOPO" : "DARK");
+  tileCache = {};
+  drawRouteMap();
+  logDiag("Map layer: " + state.mapStyle);
+}
+
 function mapZoom(delta) {
-  mapZoomLevel = Math.max(11, Math.min(19, mapZoomLevel + delta));
+  mapZoomLevel = Math.max(11, Math.min(18, mapZoomLevel + delta));
   drawRouteMap();
 }
 
@@ -352,7 +360,7 @@ function renderHUD() {
   if (rStats) rStats.textContent = routePoints.length + " pts • Top " + Math.round(state.maxMph) + " MPH";
 }
 
-// Slippy Map Math & Dark Carto/OSM Tile Renderer
+// Slippy Map Math & Keyless Dark/Satellite/Topo Tile Renderer
 function lonToTileX(lon, z) {
   return ((lon + 180) / 360) * Math.pow(2, z);
 }
@@ -361,18 +369,29 @@ function latToTileY(lat, z) {
   return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * Math.pow(2, z);
 }
 
+function getTileUrl(z, wx, y) {
+  if (state.mapStyle === "SAT") {
+    return "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/" + z + "/" + y + "/" + wx;
+  }
+  if (state.mapStyle === "TOPO") {
+    return "https://tile.opentopomap.org/" + z + "/" + wx + "/" + y + ".png";
+  }
+  // Keyless Dark Esri World Dark Gray Base (no API key required)
+  return "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/" + z + "/" + y + "/" + wx;
+}
+
 function getTileImage(z, x, y) {
   var n = Math.pow(2, z);
   var wx = ((x % n) + n) % n;
   if (y < 0 || y >= n) return null;
-  var key = z + "/" + wx + "/" + y;
+  var key = state.mapStyle + "/" + z + "/" + wx + "/" + y;
   if (tileCache[key]) return tileCache[key];
   var img = new Image();
   img.crossOrigin = "anonymous";
   img.onload = function() {
     if (state.mapOpen) drawRouteMap();
   };
-  img.src = "https://a.basemaps.cartocdn.com/dark_all/" + z + "/" + wx + "/" + y + ".png";
+  img.src = getTileUrl(z, wx, y);
   tileCache[key] = img;
   return img;
 }
@@ -431,7 +450,6 @@ function drawRouteMap() {
     ctx.lineJoin = "round";
 
     if (routePoints.length > 1) {
-      // Outer Glow
       ctx.beginPath();
       for (var i = 0; i < routePoints.length; i++) {
         var px = centerPxX + (lonToTileX(routePoints[i].lon, mapZoomLevel) - cxTile) * tileSize;
@@ -443,12 +461,10 @@ function drawRouteMap() {
       ctx.lineWidth = 10 * dpr;
       ctx.stroke();
 
-      // Core Cyan Trail
       ctx.strokeStyle = "#00e5ff";
       ctx.lineWidth = 4 * dpr;
       ctx.stroke();
 
-      // Start Marker (Green Dot)
       var sx = centerPxX + (lonToTileX(routePoints[0].lon, mapZoomLevel) - cxTile) * tileSize;
       var sy = centerPxY + (latToTileY(routePoints[0].lat, mapZoomLevel) - cyTile) * tileSize;
       ctx.fillStyle = "#10b981";
@@ -457,7 +473,6 @@ function drawRouteMap() {
       ctx.fill();
     }
 
-    // Current Rider Marker
     var last = routePoints[routePoints.length - 1];
     var lx = centerPxX + (lonToTileX(last.lon, mapZoomLevel) - cxTile) * tileSize;
     var ly = centerPxY + (latToTileY(last.lat, mapZoomLevel) - cyTile) * tileSize;
@@ -520,7 +535,6 @@ function recordGpsPoint(lat, lon, mphVal, headingVal) {
   if (state.mapOpen) drawRouteMap();
 }
 
-// Map Touch Drag Panning
 (function bindMapTouch() {
   var canvas = document.getElementById("routeCanvas");
   if (!canvas) return;
@@ -702,4 +716,4 @@ try {
 } catch (e) {}
 
 renderHUD();
-logDiag("v21 JS Active • Tap MAP or START CAMERA");
+logDiag("v22 JS Active • Keyless Map Ready");
