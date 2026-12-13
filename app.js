@@ -26,6 +26,7 @@ var state = {
   leftTurn: false,
   rightTurn: false,
   hiBeam: false,
+  mapOpen: false,
   speedUnit: "MPH",
   tempUnit: "F",
   speedSource: "AUTO",
@@ -37,13 +38,15 @@ var state = {
   phase: 0,
   rpm: 0,
   gpsMph: null,
+  maxMph: 0,
   ctrlTempF: 94,
   motTempF: 112,
   tripMiles: 0,
   frontT: 13,
   rearT: 54,
   tireOd: 25.5,
-  primaryRatio: 2.38
+  primaryRatio: 2.38,
+  heading: 0
 };
 
 var camStream = null;
@@ -53,6 +56,34 @@ var showGuides = false;
 var bleDevice = null;
 var bleTxChar = null;
 var lastCoords = null;
+
+// Route & Map State
+var routePoints = [];
+var mapZoomLevel = 16;
+var mapFollow = true;
+var mapCenter = { lat: 38.2431, lon: -93.3816 };
+var mapPanOffset = { x: 0, y: 0 };
+var isDraggingMap = false;
+var dragStart = { x: 0, y: 0 };
+var tileCache = {};
+var simRouteTimer = null;
+
+try {
+  var savedPts = localStorage.getItem("vtb_route_pts");
+  if (savedPts) {
+    var parsed = JSON.parse(savedPts);
+    if (parsed && parsed.length) {
+      routePoints = parsed;
+      mapCenter = { lat: routePoints[routePoints.length - 1].lat, lon: routePoints[routePoints.length - 1].lon };
+    }
+  }
+} catch (e) {}
+
+function saveRouteStorage() {
+  try {
+    localStorage.setItem("vtb_route_pts", JSON.stringify(routePoints));
+  } catch (e) {}
+}
 
 function logDiag(msg) {
   var el = document.getElementById("diagLog");
@@ -80,6 +111,93 @@ function toggleHiBeam() {
   setClassFlag(document.getElementById("hiBeamBtn"), "hibeam-active", state.hiBeam);
   logDiag("Hi-Beam: " + (state.hiBeam ? "ON" : "OFF"));
   sendBleStr('{"hibeam":' + (state.hiBeam ? 1 : 0) + '}\n');
+}
+
+function toggleMapView() {
+  state.mapOpen = !state.mapOpen;
+  setClassFlag(document.getElementById("mapStage"), "hidden", !state.mapOpen);
+  setClassFlag(document.getElementById("mapToggleBtn"), "map-active", state.mapOpen);
+  document.getElementById("mapToggleBtn").textContent = state.mapOpen ? "CAM" : "MAP";
+  var dBtn = document.getElementById("drawerMapBtn");
+  if (dBtn) dBtn.textContent = state.mapOpen ? "SHOW CAM" : "OPEN MAP";
+  if (state.mapOpen) {
+    resizeMapCanvas();
+    drawRouteMap();
+  }
+}
+
+function mapZoom(delta) {
+  mapZoomLevel = Math.max(11, Math.min(19, mapZoomLevel + delta));
+  drawRouteMap();
+}
+
+function recenterMap() {
+  mapFollow = true;
+  mapPanOffset = { x: 0, y: 0 };
+  if (routePoints.length > 0) {
+    var last = routePoints[routePoints.length - 1];
+    mapCenter = { lat: last.lat, lon: last.lon };
+  }
+  drawRouteMap();
+}
+
+function clearRoute() {
+  routePoints = [];
+  state.tripMiles = 0;
+  state.maxMph = 0;
+  saveRouteStorage();
+  renderHUD();
+  drawRouteMap();
+  logDiag("Route cleared");
+}
+
+function toggleSimRoute() {
+  var btn = document.getElementById("simRouteBtn");
+  if (simRouteTimer) {
+    clearInterval(simRouteTimer);
+    simRouteTimer = null;
+    if (btn) btn.textContent = "SIM ROUTE";
+    logDiag("Route sim stopped");
+    return;
+  }
+  if (btn) btn.textContent = "STOP SIM";
+  var angle = 0;
+  var baseLat = routePoints.length > 0 ? routePoints[routePoints.length - 1].lat : mapCenter.lat;
+  var baseLon = routePoints.length > 0 ? routePoints[routePoints.length - 1].lon : mapCenter.lon;
+  simRouteTimer = setInterval(function() {
+    angle += 0.22;
+    var lat = baseLat + Math.sin(angle) * 0.0045 + angle * 0.0003;
+    var lon = baseLon + Math.cos(angle) * 0.0055 + angle * 0.0004;
+    var spd = 28 + Math.round(Math.sin(angle * 2) * 14);
+    recordGpsPoint(lat, lon, spd, (angle * 57.3) % 360);
+  }, 900);
+  logDiag("Simulating GPS trail...");
+}
+
+function exportGPX() {
+  if (routePoints.length === 0) {
+    logDiag("No route points recorded yet");
+    return;
+  }
+  var gpx = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="VTB Pegasus Dash">\n<trk><name>Surron VTB Ride</name><trkseg>\n';
+  for (var i = 0; i < routePoints.length; i++) {
+    var p = routePoints[i];
+    gpx += '<trkpt lat="' + p.lat.toFixed(6) + '" lon="' + p.lon.toFixed(6) + '"><time>' + new Date(p.t).toISOString() + '</time></trkpt>\n';
+  }
+  gpx += '</trkseg></trk>\n</gpx>';
+  try {
+    var blob = new Blob([gpx], { type: "application/gpx+xml" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "vtb-ride-" + Date.now() + ".gpx";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    logDiag("Exported GPX (" + routePoints.length + " pts)");
+  } catch (e) {
+    logDiag("GPX export error");
+  }
 }
 
 function openDrawer() {
@@ -213,6 +331,8 @@ function renderHUD() {
   else if (state.speedSource === "GPS") mph = state.gpsMph || 0;
   else mph = (state.bleConnected || state.demoMode) ? vtbMph : (state.gpsMph || 0);
 
+  if (mph > state.maxMph) state.maxMph = mph;
+
   var dispSpeed = state.speedUnit === "MPH" ? Math.round(mph) : Math.round(mph * 1.60934);
   document.getElementById("speedVal").textContent = dispSpeed;
 
@@ -225,7 +345,213 @@ function renderHUD() {
   var mT = state.tempUnit === "F" ? Math.round(state.motTempF) : Math.round((state.motTempF - 32) * 5 / 9);
   document.getElementById("telCtrlTemp").textContent = cT + "°" + state.tempUnit;
   document.getElementById("telMotTemp").textContent = mT + "°" + state.tempUnit;
+
+  var ptsTxt = document.getElementById("gpsPtsTxt");
+  if (ptsTxt) ptsTxt.textContent = "ROUTE " + routePoints.length + " PTS";
+  var rStats = document.getElementById("routeStatsLbl");
+  if (rStats) rStats.textContent = routePoints.length + " pts • Top " + Math.round(state.maxMph) + " MPH";
 }
+
+// Slippy Map Math & Dark Carto/OSM Tile Renderer
+function lonToTileX(lon, z) {
+  return ((lon + 180) / 360) * Math.pow(2, z);
+}
+function latToTileY(lat, z) {
+  var rad = lat * Math.PI / 180;
+  return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * Math.pow(2, z);
+}
+
+function getTileImage(z, x, y) {
+  var n = Math.pow(2, z);
+  var wx = ((x % n) + n) % n;
+  if (y < 0 || y >= n) return null;
+  var key = z + "/" + wx + "/" + y;
+  if (tileCache[key]) return tileCache[key];
+  var img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = function() {
+    if (state.mapOpen) drawRouteMap();
+  };
+  img.src = "https://a.basemaps.cartocdn.com/dark_all/" + z + "/" + wx + "/" + y + ".png";
+  tileCache[key] = img;
+  return img;
+}
+
+function resizeMapCanvas() {
+  var canvas = document.getElementById("routeCanvas");
+  if (!canvas) return;
+  var dpr = window.devicePixelRatio || 1;
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+}
+
+function drawRouteMap() {
+  var canvas = document.getElementById("routeCanvas");
+  if (!canvas || state.mapOpen === false) return;
+  if (canvas.width === 0) resizeMapCanvas();
+  var ctx = canvas.getContext("2d");
+  var dpr = window.devicePixelRatio || 1;
+  var w = canvas.width;
+  var h = canvas.height;
+  var tileSize = 256 * dpr;
+
+  ctx.fillStyle = "#070b12";
+  ctx.fillRect(0, 0, w, h);
+
+  var cxTile = lonToTileX(mapCenter.lon, mapZoomLevel);
+  var cyTile = latToTileY(mapCenter.lat, mapZoomLevel);
+
+  var centerPxX = w / 2 + mapPanOffset.x * dpr;
+  var centerPxY = h / 2 + mapPanOffset.y * dpr;
+
+  var startTileX = Math.floor(cxTile - centerPxX / tileSize) - 1;
+  var endTileX = Math.ceil(cxTile + (w - centerPxX) / tileSize) + 1;
+  var startTileY = Math.floor(cyTile - centerPxY / tileSize) - 1;
+  var endTileY = Math.ceil(cyTile + (h - centerPxY) / tileSize) + 1;
+
+  for (var tx = startTileX; tx <= endTileX; tx++) {
+    for (var ty = startTileY; ty <= endTileY; ty++) {
+      var img = getTileImage(mapZoomLevel, tx, ty);
+      var drawX = centerPxX + (tx - cxTile) * tileSize;
+      var drawY = centerPxY + (ty - cyTile) * tileSize;
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, drawX, drawY, tileSize, tileSize);
+      } else {
+        ctx.strokeStyle = "rgba(0, 229, 255, 0.08)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(drawX, drawY, tileSize, tileSize);
+      }
+    }
+  }
+
+  // Draw Recorded Route Polyline
+  if (routePoints.length > 0) {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (routePoints.length > 1) {
+      // Outer Glow
+      ctx.beginPath();
+      for (var i = 0; i < routePoints.length; i++) {
+        var px = centerPxX + (lonToTileX(routePoints[i].lon, mapZoomLevel) - cxTile) * tileSize;
+        var py = centerPxY + (latToTileY(routePoints[i].lat, mapZoomLevel) - cyTile) * tileSize;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = "rgba(0, 229, 255, 0.35)";
+      ctx.lineWidth = 10 * dpr;
+      ctx.stroke();
+
+      // Core Cyan Trail
+      ctx.strokeStyle = "#00e5ff";
+      ctx.lineWidth = 4 * dpr;
+      ctx.stroke();
+
+      // Start Marker (Green Dot)
+      var sx = centerPxX + (lonToTileX(routePoints[0].lon, mapZoomLevel) - cxTile) * tileSize;
+      var sy = centerPxY + (latToTileY(routePoints[0].lat, mapZoomLevel) - cyTile) * tileSize;
+      ctx.fillStyle = "#10b981";
+      ctx.beginPath();
+      ctx.arc(sx, sy, 6 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Current Rider Marker
+    var last = routePoints[routePoints.length - 1];
+    var lx = centerPxX + (lonToTileX(last.lon, mapZoomLevel) - cxTile) * tileSize;
+    var ly = centerPxY + (latToTileY(last.lat, mapZoomLevel) - cyTile) * tileSize;
+
+    ctx.fillStyle = "rgba(0, 229, 255, 0.25)";
+    ctx.beginPath();
+    ctx.arc(lx, ly, 16 * dpr, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(lx, ly, 7 * dpr, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 3 * dpr;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function recordGpsPoint(lat, lon, mphVal, headingVal) {
+  if (typeof mphVal === "number" && mphVal >= 0) {
+    state.gpsMph = mphVal;
+  }
+  if (typeof headingVal === "number" && !isNaN(headingVal)) {
+    state.heading = headingVal;
+  }
+
+  var distAdded = 0;
+  if (lastCoords) {
+    var R = 3958.8;
+    var dLat = (lat - lastCoords.lat) * Math.PI / 180;
+    var dLon = (lon - lastCoords.lon) * Math.PI / 180;
+    var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lastCoords.lat*Math.PI/180)*Math.cos(lat*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
+    distAdded = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    if (distAdded > 0.002 && distAdded < 0.5) {
+      state.tripMiles += distAdded;
+    }
+  }
+
+  if (routePoints.length === 0 || distAdded >= 0.003) {
+    routePoints.push({
+      lat: lat,
+      lon: lon,
+      mph: Math.round(state.gpsMph || 0),
+      t: Date.now()
+    });
+    if (routePoints.length > 5000) routePoints.shift();
+    saveRouteStorage();
+  }
+
+  lastCoords = { lat: lat, lon: lon };
+  if (mapFollow) {
+    mapCenter = { lat: lat, lon: lon };
+    mapPanOffset = { x: 0, y: 0 };
+  }
+
+  renderHUD();
+  if (state.mapOpen) drawRouteMap();
+}
+
+// Map Touch Drag Panning
+(function bindMapTouch() {
+  var canvas = document.getElementById("routeCanvas");
+  if (!canvas) return;
+  canvas.addEventListener("touchstart", function(e) {
+    if (e.touches.length === 1) {
+      isDraggingMap = true;
+      mapFollow = false;
+      dragStart = {
+        x: e.touches[0].clientX - mapPanOffset.x,
+        y: e.touches[0].clientY - mapPanOffset.y
+      };
+    }
+  }, { passive: true });
+  canvas.addEventListener("touchmove", function(e) {
+    if (isDraggingMap && e.touches.length === 1) {
+      mapPanOffset.x = e.touches[0].clientX - dragStart.x;
+      mapPanOffset.y = e.touches[0].clientY - dragStart.y;
+      drawRouteMap();
+    }
+  }, { passive: true });
+  canvas.addEventListener("touchend", function() {
+    isDraggingMap = false;
+  });
+})();
+
+window.addEventListener("resize", function() {
+  if (state.mapOpen) {
+    resizeMapCanvas();
+    drawRouteMap();
+  }
+});
 
 function startCamera() {
   logDiag("Requesting camera...");
@@ -366,17 +692,8 @@ try {
     navigator.geolocation.watchPosition(
       function(pos) {
         var c = pos.coords;
-        if (typeof c.speed === "number" && c.speed >= 0) state.gpsMph = c.speed * 2.23694;
-        if (lastCoords) {
-          var R = 3958.8;
-          var dLat = (c.latitude - lastCoords.lat) * Math.PI / 180;
-          var dLon = (c.longitude - lastCoords.lon) * Math.PI / 180;
-          var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lastCoords.lat*Math.PI/180)*Math.cos(c.latitude*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
-          var d = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-          if (d > 0.002 && d < 0.5) state.tripMiles += d;
-        }
-        lastCoords = { lat: c.latitude, lon: c.longitude };
-        renderHUD();
+        var mphVal = (typeof c.speed === "number" && c.speed >= 0) ? (c.speed * 2.23694) : null;
+        recordGpsPoint(c.latitude, c.longitude, mphVal, c.heading);
       },
       function() {},
       { enableHighAccuracy: true, maximumAge: 1000 }
@@ -385,4 +702,4 @@ try {
 } catch (e) {}
 
 renderHUD();
-logDiag("v20 JS Active • Tap START CAMERA or ⚙");
+logDiag("v21 JS Active • Tap MAP or START CAMERA");
