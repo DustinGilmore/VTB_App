@@ -6,12 +6,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#07090d" />
-  <title>VTB Pegasus HUD v27</title>
+  <title>VTB Pegasus HUD v28</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <style>
     :root {
       --bg: #07090d;
-      --panel: rgba(12, 16, 24, 0.86);
+      --panel: rgba(12, 16, 24, 0.88);
       --panel-solid: #0f141e;
       --border: rgba(255, 255, 255, 0.14);
       --accent: #00e5ff;
@@ -52,7 +52,6 @@
       overflow: hidden;
     }
 
-    /* Fullscreen Background Layers: Camera & Map */
     #cameraLayer, #mapLayer {
       position: absolute;
       inset: 0;
@@ -106,7 +105,6 @@
         linear-gradient(to top, rgba(7,9,13,0.85) 0%, rgba(7,9,13,0) 34%);
     }
 
-    /* Top HUD Bar */
     #topHud {
       position: absolute;
       top: max(10px, var(--safe-top));
@@ -129,7 +127,7 @@
       pointer-events: auto;
     }
 
-    .pill-btn, .pill-badge {
+    .pill-btn {
       background: var(--panel);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
@@ -145,7 +143,6 @@
       gap: 6px;
       cursor: pointer;
       touch-action: manipulation;
-      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
     }
 
     .pill-btn:active {
@@ -185,7 +182,6 @@
       box-shadow: 0 0 8px var(--green);
     }
 
-    /* Map Controls: Placed on Middle-Right Edge so Portrait Wrapped Top-Bar Never Overlaps */
     #mapControls {
       position: absolute;
       right: max(12px, var(--safe-right));
@@ -225,7 +221,6 @@
       border-color: var(--accent);
     }
 
-    /* Center Speedometer Overlay */
     #centerHud {
       position: absolute;
       left: max(14px, var(--safe-left));
@@ -273,7 +268,6 @@
       width: fit-content;
     }
 
-    /* Bottom Telemetry Deck */
     #bottomHud {
       position: absolute;
       left: max(12px, var(--safe-left));
@@ -339,7 +333,6 @@
       transition: width 0.25s ease;
     }
 
-    /* Portrait Adjustments */
     @media (orientation: portrait) {
       #bottomHud {
         grid-template-columns: repeat(2, 1fr);
@@ -349,7 +342,6 @@
       }
     }
 
-    /* Landscape Notch & Compact Height Adjustments */
     @media (orientation: landscape) and (max-height: 460px) {
       #centerHud {
         bottom: calc(max(10px, var(--safe-bottom)) + 84px);
@@ -363,7 +355,6 @@
       }
     }
 
-    /* Settings & Live BLE Sniffer Modal */
     #settingsModal {
       position: fixed;
       inset: 0;
@@ -492,7 +483,6 @@
       font-weight: 600;
     }
 
-    /* Live BLE Packet Sniffer Console */
     #bleSnifferLog {
       background: #05070a;
       border: 1px solid rgba(0, 229, 255, 0.25);
@@ -515,28 +505,17 @@
       padding: 4px 0;
     }
 
-    .pkt-meta {
-      color: var(--accent);
-      font-weight: 700;
-    }
-
-    .pkt-hex {
-      color: #a5f3fc;
-    }
-
-    .pkt-ascii {
-      color: #fcd34d;
-    }
+    .pkt-meta { color: var(--accent); font-weight: 700; }
+    .pkt-hex { color: #a5f3fc; }
+    .pkt-ascii { color: #fcd34d; }
   </style>
 </head>
 <body>
   <div id="app">
-    <!-- Map Background -->
     <div id="mapLayer">
       <div id="map"></div>
     </div>
 
-    <!-- Camera Background -->
     <div id="cameraLayer">
       <video id="cameraVideo" autoplay playsinline muted></video>
       <div id="cameraPlaceholder">
@@ -548,7 +527,6 @@
 
     <div class="hud-vignette"></div>
 
-    <!-- Top HUD Controls -->
     <header id="topHud">
       <div class="hud-group">
         <button id="leftSignalBtn" class="pill-btn" type="button" aria-label="Left Signal">◀</button>
@@ -567,14 +545,12 @@
       </div>
     </header>
 
-    <!-- Map Zoom & Recenter Controls -->
     <div id="mapControls">
       <button id="zoomInBtn" class="map-ctrl-btn" type="button" aria-label="Zoom In">+</button>
       <button id="zoomOutBtn" class="map-ctrl-btn" type="button" aria-label="Zoom Out">−</button>
       <button id="recenterBtn" class="map-ctrl-btn" type="button" aria-label="Recenter Map">◎</button>
     </div>
 
-    <!-- Speed & Mode Readout -->
     <section id="centerHud">
       <div class="speed-row">
         <div id="speedValue">0</div>
@@ -587,7 +563,6 @@
       </div>
     </section>
 
-    <!-- Bottom 4-Card Telemetry Deck -->
     <footer id="bottomHud">
       <div class="stat-card">
         <div class="stat-label">
@@ -627,15 +602,13 @@
     </footer>
   </div>
 
-  <!-- Settings & Raw BLE Packet Sniffer Modal -->
   <div id="settingsModal" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>VTB Pegasus v27 • Settings &amp; BLE Sniffer</h2>
+        <h2>VTB Pegasus v28 • Settings &amp; BLE Sniffer</h2>
         <button id="closeSettingsBtn" class="action-btn" type="button">Done</button>
       </div>
       <div class="modal-body">
-        <!-- Connection & Hardware -->
         <div class="section-box">
           <div class="section-title">
             <span>Bluetooth &amp; Camera Controls</span>
@@ -649,7 +622,6 @@
           </div>
         </div>
 
-        <!-- Live Raw BLE Hex/ASCII Packet Sniffer -->
         <div class="section-box">
           <div class="section-title">
             <span>Live BLE Packet Sniffer (Hex + ASCII)</span>
@@ -666,7 +638,6 @@
           <div id="bleSnifferLog">Waiting for VTB-FOC notify packets...</div>
         </div>
 
-        <!-- Speedometer & Drivetrain Calibration -->
         <div class="section-box">
           <div class="section-title"><span>Speed Source &amp; Calibration</span></div>
           <div class="grid-2">
@@ -700,602 +671,8 @@
     </div>
   </div>
 
-  <!-- Leaflet JS (with fallback if CDN is blocked) -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-
-  <!-- Inline App Script (Guarantees zero 404/caching mismatch with app.js on GitHub Pages) -->
-  <script>
-    (function () {
-      "use strict";
-
-      const RIDE_MODES = [
-        { name: "EASYGO", kw: 10.0, phaseA: 220 },
-        { name: "ECO", kw: 18.0, phaseA: 350 },
-        { name: "SPORT", kw: 35.0, phaseA: 520 },
-        { name: "RACE", kw: 55.0, phaseA: 680 },
-        { name: "BOOST", kw: 76.0, phaseA: 800 }
-      ];
-
-      const PACK_26S_CURVE = [
-        { v: 109.2, pct: 100 },
-        { v: 106.6, pct: 90 },
-        { v: 104.0, pct: 80 },
-        { v: 101.4, pct: 70 },
-        { v: 98.8, pct: 60 },
-        { v: 96.2, pct: 50 },
-        { v: 93.6, pct: 40 },
-        { v: 91.0, pct: 30 },
-        { v: 88.4, pct: 20 },
-        { v: 85.8, pct: 10 },
-        { v: 80.6, pct: 0 }
-      ];
-
-      const state = {
-        modeIdx: 0,
-        leftSignal: false,
-        rightSignal: false,
-        highBeam: false,
-        activeView: "MAP",
-        cameraStream: null,
-        map: null,
-        marker: null,
-        routeLine: null,
-        routeCoords: [],
-        followGps: true,
-        tripMiles: 0,
-        maxMph: 0,
-        lastPos: null,
-        speedSource: "GPS",
-        regenLevel: "OFF",
-        gearRatio: 4.15,
-        tireMm: 1980,
-        voltage: 96.0,
-        battPct: null,
-        currentA: 0,
-        powerKw: 0.0,
-        rpm: 0,
-        ctrlTempF: 94,
-        motorTempF: 112,
-        gpsMph: 0,
-        bleDevice: null,
-        bleServer: null,
-        notifyChars: [],
-        snifferPaused: false,
-        packetCount: 0,
-        recentFrames: []
-      };
-
-      const els = {};
-
-      function cacheElements() {
-        const ids = [
-          "mapLayer", "cameraLayer", "cameraVideo", "cameraPlaceholder", "quickCamStartBtn",
-          "leftSignalBtn", "highBeamBtn", "rightSignalBtn", "viewToggleBtn",
-          "rideModeBtn", "bleQuickBtn", "bleDot", "bleLabel", "settingsBtn",
-          "mapControls", "zoomInBtn", "zoomOutBtn", "recenterBtn",
-          "speedValue", "speedUnitLabel", "modeLimitBadge", "regenBadge",
-          "battPctText", "battVoltText", "battFillBar",
-          "phaseAmpText", "powerKwText", "rpmText",
-          "tempText", "tempStatusText",
-          "gpsFixText", "tripDistText", "maxSpeedText",
-          "settingsModal", "closeSettingsBtn", "bleConnStateText",
-          "connectBleBtn", "disconnectBleBtn", "toggleCamBtn", "resetTripBtn",
-          "snifferPauseBtn", "snifferClearBtn", "snifferCopyBtn",
-          "bleSnifferLog", "pktCounterText",
-          "speedSourceSelect", "regenToggleSelect", "sprocketRatioInput", "tireCircumferenceInput"
-        ];
-        ids.forEach((id) => {
-          els[id] = document.getElementById(id);
-        });
-      }
-
-      function voltageTo26SPct(v) {
-        if (!Number.isFinite(v) || v <= 0) return null;
-        if (v >= PACK_26S_CURVE[0].v) return 100;
-        const last = PACK_26S_CURVE[PACK_26S_CURVE.length - 1];
-        if (v <= last.v) return 0;
-        for (let i = 0; i < PACK_26S_CURVE.length - 1; i++) {
-          const hi = PACK_26S_CURVE[i];
-          const lo = PACK_26S_CURVE[i + 1];
-          if (v <= hi.v && v >= lo.v) {
-            const ratio = (v - lo.v) / (hi.v - lo.v);
-            return Math.round(lo.pct + ratio * (hi.pct - lo.pct));
-          }
-        }
-        return 50;
-      }
-
-      function renderMode() {
-        const m = RIDE_MODES[state.modeIdx];
-        els.rideModeBtn.textContent = `${m.name} • ${m.kw}kW`;
-        els.modeLimitBadge.textContent = `MODE: ${m.name} • ${m.kw}kW / ${m.phaseA}A`;
-      }
-
-      function renderTelemetry() {
-        let displayMph = state.gpsMph;
-        if (state.speedSource === "RPM") {
-          const wheelRpm = state.rpm / Math.max(0.1, state.gearRatio);
-          const metersPerMin = wheelRpm * (state.tireMm / 1000);
-          displayMph = (metersPerMin * 60) / 1609.344;
-          els.speedUnitLabel.textContent = "MPH • RPM";
-        } else {
-          els.speedUnitLabel.textContent = "MPH • GPS";
-        }
-
-        const roundedMph = Math.max(0, Math.round(displayMph));
-        els.speedValue.textContent = String(roundedMph);
-        if (roundedMph > state.maxMph) {
-          state.maxMph = roundedMph;
-          els.maxSpeedText.textContent = `MAX ${state.maxMph} MPH`;
-        }
-
-        els.battVoltText.textContent = `${state.voltage.toFixed(1)} V`;
-        if (state.battPct !== null) {
-          els.battPctText.textContent = `${state.battPct}%`;
-          els.battFillBar.style.width = `${Math.max(0, Math.min(100, state.battPct))}%`;
-        } else {
-          els.battPctText.textContent = "--%";
-          els.battFillBar.style.width = "0%";
-        }
-
-        els.powerKwText.textContent = `${state.powerKw.toFixed(1)} kW`;
-        els.phaseAmpText.textContent = `${Math.round(state.currentA)} A`;
-        els.rpmText.textContent = `${Math.round(state.rpm)} RPM`;
-
-        els.tempText.textContent = `${Math.round(state.ctrlTempF)}° / ${Math.round(state.motorTempF)}°`;
-        if (state.ctrlTempF > 175 || state.motorTempF > 230) {
-          els.tempStatusText.textContent = "THERMAL WARN";
-          els.tempStatusText.style.color = "#ff1744";
-        } else {
-          els.tempStatusText.textContent = "NOMINAL";
-          els.tempStatusText.style.color = "#8b9bb4";
-        }
-
-        els.tripDistText.textContent = `${state.tripMiles.toFixed(2)} mi`;
-      }
-
-      /* ================= MAP & GPS ================= */
-      function initMap() {
-        if (typeof window.L === "undefined") {
-          console.warn("Leaflet library not loaded yet; retrying in 800ms...");
-          setTimeout(initMap, 800);
-          return;
-        }
-        if (state.map) return;
-
-        state.map = L.map("map", {
-          zoomControl: false,
-          attributionControl: false
-        }).setView([38.2431, -93.3796], 15);
-
-        // Primary: OpenStreetMap Dark / Standard Tiles (Keyless & Fast on iOS Bluefy)
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19
-        }).addTo(state.map);
-
-        const riderIcon = L.divIcon({
-          className: "rider-dot",
-          html: '<div style="width:16px;height:16px;border-radius:50%;background:#00e5ff;border:3px solid #fff;box-shadow:0 0 12px #00e5ff;"></div>',
-          iconSize: [16, 16],
-          iconAnchor: [8, 8]
-        });
-
-        state.marker = L.marker([38.2431, -93.3796], { icon: riderIcon }).addTo(state.map);
-        state.routeLine = L.polyline([], { color: "#00e5ff", weight: 4, opacity: 0.85 }).addTo(state.map);
-
-        state.map.on("dragstart", () => {
-          state.followGps = false;
-        });
-
-        setTimeout(() => {
-          if (state.map) state.map.invalidateSize();
-        }, 250);
-      }
-
-      function haversineMiles(lat1, lon1, lat2, lon2) {
-        const R = 3958.8;
-        const dLat = ((lat2 - lat1) * Math.PI) / 180;
-        const dLon = ((lon2 - lon1) * Math.PI) / 180;
-        const a =
-          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-          Math.cos((lat1 * Math.PI) / 180) *
-            Math.cos((lat2 * Math.PI) / 180) *
-            Math.sin(dLon / 2) *
-            Math.sin(dLon / 2);
-        return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
-      }
-
-      function startGps() {
-        if (!("geolocation" in navigator)) {
-          els.gpsFixText.textContent = "NO GPS";
-          return;
-        }
-        navigator.geolocation.watchPosition(
-          (pos) => {
-            const { latitude, longitude, speed } = pos.coords;
-            els.gpsFixText.textContent = "GPS LOCK";
-            els.gpsFixText.style.color = "#00e676";
-
-            if (typeof speed === "number" && speed >= 0) {
-              state.gpsMph = speed * 2.23694;
-            }
-
-            if (state.lastPos) {
-              const delta = haversineMiles(state.lastPos.lat, state.lastPos.lng, latitude, longitude);
-              if (delta > 0.001 && delta < 0.5) {
-                state.tripMiles += delta;
-              }
-            }
-            state.lastPos = { lat: latitude, lng: longitude };
-
-            if (state.map && state.marker) {
-              const latLng = [latitude, longitude];
-              state.marker.setLatLng(latLng);
-              state.routeCoords.push(latLng);
-              state.routeLine.setLatLngs(state.routeCoords);
-              if (state.followGps) {
-                state.map.setView(latLng, state.map.getZoom());
-              }
-            }
-            renderTelemetry();
-          },
-          () => {
-            els.gpsFixText.textContent = "GPS ERR";
-          },
-          { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
-        );
-      }
-
-      /* ================= CAMERA ================= */
-      async function toggleCamera() {
-        if (state.cameraStream) {
-          state.cameraStream.getTracks().forEach((t) => t.stop());
-          state.cameraStream = null;
-          els.cameraVideo.srcObject = null;
-          els.cameraPlaceholder.style.display = "flex";
-          return;
-        }
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: "environment" } },
-            audio: false
-          });
-          state.cameraStream = stream;
-          els.cameraVideo.srcObject = stream;
-          els.cameraPlaceholder.style.display = "none";
-        } catch (err) {
-          alert("Camera permission denied or unavailable: " + err.message);
-        }
-      }
-
-      function setView(viewName) {
-        state.activeView = viewName;
-        if (viewName === "CAM") {
-          els.cameraLayer.classList.add("active");
-          els.mapLayer.style.display = "none";
-          els.mapControls.classList.add("hidden");
-          if (!state.cameraStream) toggleCamera();
-        } else {
-          els.cameraLayer.classList.remove("active");
-          els.mapLayer.style.display = "block";
-          els.mapControls.classList.remove("hidden");
-          if (state.map) {
-            setTimeout(() => state.map.invalidateSize(), 120);
-          }
-        }
-      }
-
-      /* ================= BLE & LIVE PACKET SNIFFER ================= */
-      function formatBytes(uint8) {
-        const hexParts = [];
-        let ascii = "";
-        for (let i = 0; i < uint8.length; i++) {
-          const b = uint8[i];
-          hexParts.push(b.toString(16).toUpperCase().padStart(2, "0"));
-          ascii += b >= 32 && b <= 126 ? String.fromCharCode(b) : ".";
-        }
-        return { hex: hexParts.join(" "), ascii };
-      }
-
-      function logBlePacket(uuidShort, uint8) {
-        state.packetCount += 1;
-        els.pktCounterText.textContent = `${state.packetCount} frames`;
-
-        const now = new Date();
-        const ts = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}.${String(now.getMilliseconds()).padStart(3, "0")}`;
-        const { hex, ascii } = formatBytes(uint8);
-
-        const record = `[${ts}] (${uuidShort} | ${uint8.length}B)
-HEX: ${hex}
-ASC: ${ascii}`;
-        state.recentFrames.push(record);
-        if (state.recentFrames.length > 40) state.recentFrames.shift();
-
-        if (state.snifferPaused) return;
-
-        if (state.packetCount === 1) {
-          els.bleSnifferLog.innerHTML = "";
-        }
-
-        const row = document.createElement("div");
-        row.className = "pkt-line";
-        row.innerHTML =
-          `<div class="pkt-meta">[${ts}] ${uuidShort} (${uint8.length} bytes)</div>` +
-          `<div class="pkt-hex">HEX: ${hex}</div>` +
-          `<div class="pkt-ascii">ASC: ${ascii}</div>`;
-
-        els.bleSnifferLog.appendChild(row);
-        while (els.bleSnifferLog.children.length > 50) {
-          els.bleSnifferLog.removeChild(els.bleSnifferLog.firstChild);
-        }
-        els.bleSnifferLog.scrollTop = els.bleSnifferLog.scrollHeight;
-      }
-
-      function onBleData(uuidShort, dataView) {
-        const bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, dataView.byteLength);
-        logBlePacket(uuidShort, bytes);
-
-        try {
-          const text = new TextDecoder().decode(bytes).trim();
-          if (text.startsWith("{") && text.endsWith("}")) {
-            const obj = JSON.parse(text);
-            if (typeof obj.v === "number" || typeof obj.voltage === "number") {
-              state.voltage = obj.v ?? obj.voltage;
-              state.battPct = voltageTo26SPct(state.voltage);
-            }
-            if (typeof obj.a === "number" || typeof obj.current === "number") {
-              state.currentA = obj.a ?? obj.current;
-            }
-            if (typeof obj.kw === "number" || typeof obj.power === "number") {
-              state.powerKw = obj.kw ?? obj.power;
-            } else if (state.voltage && state.currentA) {
-              state.powerKw = (state.voltage * state.currentA) / 1000;
-            }
-            if (typeof obj.rpm === "number") state.rpm = obj.rpm;
-            if (typeof obj.ctrlTemp === "number") state.ctrlTempF = obj.ctrlTemp;
-            if (typeof obj.motorTemp === "number") state.motorTempF = obj.motorTemp;
-            if (typeof obj.mode === "string") {
-              const foundIdx = RIDE_MODES.findIndex((m) => m.name === obj.mode.toUpperCase());
-              if (foundIdx >= 0) {
-                state.modeIdx = foundIdx;
-                renderMode();
-              }
-            }
-            renderTelemetry();
-            return;
-          }
-
-          const upper = text.toUpperCase();
-          for (let i = 0; i < RIDE_MODES.length; i++) {
-            if (upper.includes(RIDE_MODES[i].name)) {
-              state.modeIdx = i;
-              renderMode();
-              break;
-            }
-          }
-        } catch (_) {}
-
-        if (bytes.length >= 12 && bytes[0] === 0xaa && bytes[1] === 0x55) {
-          const vRaw = dataView.getUint16(4, true) / 10.0;
-          const aRaw = dataView.getInt16(6, true) / 10.0;
-          const rpmRaw = dataView.getUint16(8, true);
-          if (vRaw > 40 && vRaw < 130) {
-            state.voltage = vRaw;
-            state.battPct = voltageTo26SPct(vRaw);
-          }
-          state.currentA = aRaw;
-          state.powerKw = Math.max(0, (state.voltage * Math.abs(aRaw)) / 1000);
-          state.rpm = rpmRaw;
-          if (bytes.length >= 14) {
-            state.ctrlTempF = Math.round((bytes[10] * 9) / 5 + 32);
-            state.motorTempF = Math.round((bytes[11] * 9) / 5 + 32);
-          }
-          renderTelemetry();
-        }
-      }
-
-      function updateBleStatus(connected, labelText) {
-        if (connected) {
-          els.bleDot.classList.add("connected");
-          els.bleLabel.textContent = labelText || "LIVE";
-          els.bleConnStateText.textContent = labelText || "Connected";
-          els.bleConnStateText.style.color = "#00e676";
-        } else {
-          els.bleDot.classList.remove("connected");
-          els.bleLabel.textContent = "VTB-FOC";
-          els.bleConnStateText.textContent = "Disconnected";
-          els.bleConnStateText.style.color = "#8b9bb4";
-        }
-      }
-
-      async function connectVtbBle() {
-        if (!navigator.bluetooth) {
-          alert("Web Bluetooth is not available. Please open this page in the Bluefy browser on iOS.");
-          return;
-        }
-        try {
-          updateBleStatus(false, "Scanning...");
-          const device = await navigator.bluetooth.requestDevice({
-            acceptAllDevices: true,
-            optionalServices: [
-              "0000ffe0-0000-1000-8000-00805f9b34fb",
-              "0000fff0-0000-1000-8000-00805f9b34fb",
-              "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
-              "49535343-fe7d-4ae5-8fa9-9fafd205e455"
-            ]
-          });
-
-          state.bleDevice = device;
-          device.addEventListener("gattserverdisconnected", () => {
-            updateBleStatus(false, "Disconnected");
-          });
-
-          const server = await device.gatt.connect();
-          state.bleServer = server;
-          const services = await server.getPrimaryServices();
-          state.notifyChars = [];
-
-          for (const service of services) {
-            const chars = await service.getCharacteristics();
-            for (const ch of chars) {
-              if (ch.properties.notify || ch.properties.indicate) {
-                await ch.startNotifications();
-                const shortUuid = ch.uuid.slice(4, 8).toUpperCase();
-                ch.addEventListener("characteristicvaluechanged", (e) => {
-                  onBleData(shortUuid, e.target.value);
-                });
-                state.notifyChars.push(ch);
-              }
-            }
-          }
-
-          const devName = device.name || "VTB-FOC";
-          updateBleStatus(true, `${devName} (${state.notifyChars.length})`);
-        } catch (err) {
-          updateBleStatus(false, "VTB-FOC");
-          if (err && err.name !== "NotFoundError") {
-            alert("BLE Error: " + err.message);
-          }
-        }
-      }
-
-      function disconnectVtbBle() {
-        if (state.bleDevice && state.bleDevice.gatt && state.bleDevice.gatt.connected) {
-          state.bleDevice.gatt.disconnect();
-        }
-        updateBleStatus(false, "Disconnected");
-      }
-
-      /* ================= UI BINDINGS ================= */
-      function bindEvents() {
-        els.leftSignalBtn.addEventListener("click", () => {
-          state.leftSignal = !state.leftSignal;
-          els.leftSignalBtn.classList.toggle("active-signal", state.leftSignal);
-        });
-
-        els.rightSignalBtn.addEventListener("click", () => {
-          state.rightSignal = !state.rightSignal;
-          els.rightSignalBtn.classList.toggle("active-signal", state.rightSignal);
-        });
-
-        els.highBeamBtn.addEventListener("click", () => {
-          state.highBeam = !state.highBeam;
-          els.highBeamBtn.classList.toggle("active-beam", state.highBeam);
-        });
-
-        els.viewToggleBtn.addEventListener("click", () => {
-          setView(state.activeView === "MAP" ? "CAM" : "MAP");
-        });
-
-        els.quickCamStartBtn.addEventListener("click", toggleCamera);
-        els.toggleCamBtn.addEventListener("click", toggleCamera);
-
-        els.zoomInBtn.addEventListener("click", () => {
-          if (state.map) state.map.zoomIn();
-        });
-        els.zoomOutBtn.addEventListener("click", () => {
-          if (state.map) state.map.zoomOut();
-        });
-        els.recenterBtn.addEventListener("click", () => {
-          state.followGps = true;
-          if (state.map && state.lastPos) {
-            state.map.setView([state.lastPos.lat, state.lastPos.lng], 16);
-          }
-        });
-
-        els.rideModeBtn.addEventListener("click", () => {
-          state.modeIdx = (state.modeIdx + 1) % RIDE_MODES.length;
-          renderMode();
-        });
-
-        els.bleQuickBtn.addEventListener("click", () => {
-          if (state.bleDevice && state.bleDevice.gatt && state.bleDevice.gatt.connected) {
-            els.settingsModal.classList.add("open");
-          } else {
-            connectVtbBle();
-          }
-        });
-        els.connectBleBtn.addEventListener("click", connectVtbBle);
-        els.disconnectBleBtn.addEventListener("click", disconnectVtbBle);
-
-        els.settingsBtn.addEventListener("click", () => {
-          els.settingsModal.classList.add("open");
-        });
-        els.closeSettingsBtn.addEventListener("click", () => {
-          els.settingsModal.classList.remove("open");
-        });
-
-        els.resetTripBtn.addEventListener("click", () => {
-          state.tripMiles = 0;
-          state.maxMph = 0;
-          state.routeCoords = [];
-          if (state.routeLine) state.routeLine.setLatLngs([]);
-          els.maxSpeedText.textContent = "MAX 0 MPH";
-          renderTelemetry();
-        });
-
-        els.snifferPauseBtn.addEventListener("click", () => {
-          state.snifferPaused = !state.snifferPaused;
-          els.snifferPauseBtn.textContent = state.snifferPaused ? "Resume Stream" : "Pause Stream";
-          els.snifferPauseBtn.classList.toggle("primary", state.snifferPaused);
-        });
-
-        els.snifferClearBtn.addEventListener("click", () => {
-          state.packetCount = 0;
-          state.recentFrames = [];
-          els.pktCounterText.textContent = "0 frames";
-          els.bleSnifferLog.textContent = "Log cleared. Waiting for packets...";
-        });
-
-        els.snifferCopyBtn.addEventListener("click", async () => {
-          const dump = state.recentFrames.slice(-20).join("
-
-");
-          if (!dump) return;
-          try {
-            await navigator.clipboard.writeText(dump);
-            els.snifferCopyBtn.textContent = "Copied!";
-            setTimeout(() => {
-              els.snifferCopyBtn.textContent = "Copy Last 20 Frames";
-            }, 1500);
-          } catch (_) {
-            alert("Select text in the log box to copy manually.");
-          }
-        });
-
-        els.speedSourceSelect.addEventListener("change", (e) => {
-          state.speedSource = e.target.value;
-          renderTelemetry();
-        });
-        els.regenToggleSelect.addEventListener("change", (e) => {
-          state.regenLevel = e.target.value;
-          els.regenBadge.textContent = `REGEN: ${state.regenLevel}`;
-        });
-        els.sprocketRatioInput.addEventListener("change", (e) => {
-          const val = parseFloat(e.target.value);
-          if (val > 0) state.gearRatio = val;
-        });
-        els.tireCircumferenceInput.addEventListener("change", (e) => {
-          const val = parseFloat(e.target.value);
-          if (val > 100) state.tireMm = val;
-        });
-      }
-
-      function boot() {
-        cacheElements();
-        bindEvents();
-        renderMode();
-        renderTelemetry();
-        initMap();
-        startGps();
-      }
-
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", boot);
-      } else {
-        boot();
-      }
-    })();
-  </script>
+  <!-- External app.js with cache-busting query string required by iOS Bluefy WKWebView -->
+  <script src="app.js?v=28"></script>
 </body>
 </html>
