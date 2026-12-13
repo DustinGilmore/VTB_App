@@ -1,8 +1,8 @@
-/* VTB Pegasus HUD v41 - Minimalist Top/Bottom HUD + Map/RearCam Toggle + Settings Drive Modes */
+/* VTB Pegasus HUD v42 - Edge-to-Edge Fullscreen Map/Cam + Compact Top/Bottom HUD */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v41";
+  var APP_VERSION = "v42";
   var bleDevice = null;
   var bleServer = null;
   var notifyChars = [];
@@ -84,11 +84,17 @@
     logEl.textContent = "[" + ts + "] " + msg + "\n" + logEl.textContent.slice(0, 5000);
   }
 
-  /* ---------------- MAP INITIALIZATION (PINCH-TO-ZOOM ENABLED) ---------------- */
+  /* ---------------- MAP INITIALIZATION (PINCH-TO-ZOOM + RESIZE SYNC) ---------------- */
   var map = null;
   var streetLayer = null;
   var satLayer = null;
   var riderMarker = null;
+
+  function refreshViewportSize() {
+    if (map && state.viewMode === "map") {
+      map.invalidateSize({ animate: false });
+    }
+  }
 
   function initMap() {
     if (typeof L === "undefined") {
@@ -126,6 +132,9 @@
     map.on("dragstart", function () {
       state.followGps = false;
     });
+
+    setTimeout(refreshViewportSize, 150);
+    setTimeout(refreshViewportSize, 600);
   }
 
   /* ---------------- REAR CAMERA HANDLER ---------------- */
@@ -150,8 +159,8 @@
       audio: false,
       video: {
         facingMode: { ideal: "environment" },
-        width: { ideal: 1280 },
-        height: { ideal: 720 }
+        width: { ideal: 1920 },
+        height: { ideal: 1080 }
       }
     };
 
@@ -208,9 +217,7 @@
       if (camEl) camEl.style.display = "none";
       if (mapEl) mapEl.style.display = "block";
       if (btn) btn.textContent = "View: Map";
-      if (map) {
-        setTimeout(function () { map.invalidateSize(); }, 50);
-      }
+      setTimeout(refreshViewportSize, 60);
     }
   }
 
@@ -799,6 +806,11 @@
         });
       })(modeBtns[i]);
     }
+
+    window.addEventListener("resize", refreshViewportSize);
+    window.addEventListener("orientationchange", function () {
+      setTimeout(refreshViewportSize, 200);
+    });
   }
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -806,6 +818,6 @@
     initGps();
     bindEvents();
     updateHudUi();
-    logMsg("VTB Pegasus HUD " + APP_VERSION + " initialized (Clean HUD + Map/Cam Toggle).");
+    logMsg("VTB Pegasus HUD " + APP_VERSION + " initialized (Full Viewport + Map/Cam Toggle).");
   });
 })();

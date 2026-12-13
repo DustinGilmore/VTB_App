@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>VTB Pegasus HUD v41</title>
+  <title>VTB Pegasus HUD v42</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -27,8 +27,10 @@
     }
 
     html, body {
-      width: 100%;
-      height: 100%;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      min-height: -webkit-fill-available;
       overflow: hidden;
       background: #070a10;
       color: var(--text-main);
@@ -37,13 +39,23 @@
 
     #viewport {
       position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
       z-index: 1;
+      background: #070a10;
     }
 
     #map {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
       width: 100%;
       height: 100%;
       background: #0b0f17;
@@ -55,6 +67,9 @@
 
     #rearCam {
       display: none;
+      position: absolute;
+      top: 0;
+      left: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -91,8 +106,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      padding: calc(env(safe-area-inset-top, 6px) + 6px) calc(env(safe-area-inset-right, 10px) + 10px) 6px calc(env(safe-area-inset-left, 10px) + 10px);
-      background: linear-gradient(to bottom, rgba(7, 10, 16, 0.88), rgba(7, 10, 16, 0.45) 85%, transparent);
+      padding: max(env(safe-area-inset-top, 0px), 6px) max(env(safe-area-inset-right, 0px), 10px) 6px max(env(safe-area-inset-left, 0px), 10px);
+      background: linear-gradient(to bottom, rgba(7, 10, 16, 0.85), rgba(7, 10, 16, 0.35) 85%, transparent);
       pointer-events: none;
     }
 
@@ -101,22 +116,22 @@
       align-items: center;
       gap: 6px;
       pointer-events: auto;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
     }
 
     .pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       background: var(--bg-glass);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       border: 1px solid var(--border-glass);
       border-radius: 999px;
-      padding: 5px 10px;
+      padding: 4px 9px;
       font-size: 11px;
       font-weight: 600;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.2px;
       color: var(--text-main);
       cursor: pointer;
       white-space: nowrap;
@@ -129,8 +144,8 @@
     }
 
     .dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: var(--red);
     }
@@ -148,8 +163,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 8px calc(env(safe-area-inset-right, 10px) + 10px) calc(env(safe-area-inset-bottom, 8px) + 8px) calc(env(safe-area-inset-left, 10px) + 10px);
-      background: linear-gradient(to top, rgba(7, 10, 16, 0.92), rgba(7, 10, 16, 0.65) 80%, transparent);
+      padding: 6px max(env(safe-area-inset-right, 0px), 10px) max(env(safe-area-inset-bottom, 0px), 6px) max(env(safe-area-inset-left, 0px), 10px);
+      background: linear-gradient(to top, rgba(7, 10, 16, 0.88), rgba(7, 10, 16, 0.45) 80%, transparent);
       pointer-events: none;
     }
 
@@ -161,13 +176,14 @@
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       border: 1px solid var(--border-glass);
-      border-radius: 12px;
-      padding: 4px 12px;
+      border-radius: 10px;
+      padding: 3px 10px;
       pointer-events: auto;
+      flex-shrink: 0;
     }
 
     #speedVal {
-      font-size: 30px;
+      font-size: 26px;
       font-weight: 800;
       line-height: 1;
       font-variant-numeric: tabular-nums;
@@ -175,7 +191,7 @@
     }
 
     .speed-unit {
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 700;
       color: var(--accent);
     }
@@ -183,7 +199,7 @@
     .metrics-strip {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       overflow-x: auto;
       scrollbar-width: none;
       pointer-events: auto;
@@ -198,22 +214,22 @@
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       border: 1px solid var(--border-glass);
-      border-radius: 10px;
-      padding: 4px 8px;
-      min-width: 58px;
+      border-radius: 9px;
+      padding: 3px 7px;
+      min-width: 54px;
       text-align: center;
       flex-shrink: 0;
     }
 
     .stat-label {
-      font-size: 9px;
+      font-size: 8px;
       text-transform: uppercase;
       color: var(--text-dim);
       letter-spacing: 0.4px;
     }
 
     .stat-val {
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       color: var(--text-main);
@@ -224,11 +240,11 @@
       position: fixed;
       inset: 0;
       z-index: 50;
-      background: rgba(5, 8, 14, 0.92);
+      background: rgba(5, 8, 14, 0.94);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       overflow-y: auto;
-      padding: calc(env(safe-area-inset-top, 14px) + 14px) 16px calc(env(safe-area-inset-bottom, 20px) + 20px) 16px;
+      padding: max(env(safe-area-inset-top, 12px), 12px) max(env(safe-area-inset-right, 16px), 16px) max(env(safe-area-inset-bottom, 20px), 20px) max(env(safe-area-inset-left, 16px), 16px);
     }
 
     #settingsModal.open {
@@ -397,7 +413,7 @@
   <div id="settingsModal">
     <div class="modal-inner">
       <div class="modal-header">
-        <div class="modal-title">VTB Pegasus HUD v41 &bull; Settings</div>
+        <div class="modal-title">VTB Pegasus HUD v42 &bull; Settings</div>
         <button id="btnCloseSettings" class="pill" type="button">Close</button>
       </div>
 
@@ -456,6 +472,6 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=41"></script>
+  <script src="app.js?v=42"></script>
 </body>
 </html>
