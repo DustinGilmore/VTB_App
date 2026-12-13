@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#07090d" />
-  <title>VTB Pegasus HUD v29</title>
+  <title>VTB Pegasus HUD v31</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <style>
     :root {
@@ -93,6 +93,11 @@
       width: 100%;
       height: 100%;
       background: #0b0f17;
+    }
+
+    /* Dark Mode Map Tile Filter */
+    #map.dark-tiles .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(85%);
     }
 
     .hud-vignette {
@@ -229,7 +234,7 @@
       pointer-events: none;
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 4px;
     }
 
     .speed-row {
@@ -252,19 +257,21 @@
       font-weight: 800;
       color: var(--accent);
       letter-spacing: 1.5px;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
     }
 
     .sub-telemetry {
       display: flex;
       align-items: center;
-      gap: 10px;
+      flex-wrap: wrap;
+      gap: 8px;
       font-size: 12px;
       font-weight: 700;
-      color: var(--muted);
-      background: rgba(7, 9, 13, 0.65);
-      padding: 4px 10px;
+      color: var(--text);
+      background: rgba(7, 9, 13, 0.78);
+      padding: 5px 10px;
       border-radius: 8px;
-      border: 1px solid rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
       width: fit-content;
     }
 
@@ -513,7 +520,7 @@
 <body>
   <div id="app">
     <div id="mapLayer">
-      <div id="map"></div>
+      <div id="map" class="dark-tiles"></div>
     </div>
 
     <div id="cameraLayer">
@@ -549,6 +556,7 @@
       <button id="zoomInBtn" class="map-ctrl-btn" type="button" aria-label="Zoom In">+</button>
       <button id="zoomOutBtn" class="map-ctrl-btn" type="button" aria-label="Zoom Out">−</button>
       <button id="recenterBtn" class="map-ctrl-btn" type="button" aria-label="Recenter Map">◎</button>
+      <button id="mapThemeBtn" class="map-ctrl-btn" type="button" aria-label="Toggle Map Theme" title="Toggle Dark/Light Map">◐</button>
     </div>
 
     <section id="centerHud">
@@ -559,7 +567,9 @@
       <div class="sub-telemetry">
         <span id="modeLimitBadge">MODE: EASYGO • 10kW / 220A</span>
         <span>•</span>
-        <span id="regenBadge">REGEN: OFF</span>
+        <span id="ebsBadge">EBS: 0A</span>
+        <span>•</span>
+        <span id="pitchBadge">PITCH: 0°</span>
       </div>
     </section>
 
@@ -587,17 +597,17 @@
           <span>TEMPS (CTRL / MTR)</span>
           <span>°F</span>
         </div>
-        <div class="stat-val" id="tempText">94° / 112°</div>
+        <div class="stat-val" id="tempText">68° / 62°</div>
         <div class="stat-sub" id="tempStatusText">NOMINAL</div>
       </div>
 
       <div class="stat-card">
         <div class="stat-label">
-          <span>TRIP DISTANCE</span>
+          <span>TRIP / ODO</span>
           <span id="gpsFixText">GPS WAIT</span>
         </div>
-        <div class="stat-val" id="tripDistText">0.0 mi</div>
-        <div class="stat-sub" id="maxSpeedText">MAX 0 MPH</div>
+        <div class="stat-val" id="tripDistText">0.00 mi</div>
+        <div class="stat-sub" id="odoText">ODO 40 mi • MAX 0</div>
       </div>
     </footer>
   </div>
@@ -605,7 +615,7 @@
   <div id="settingsModal" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>VTB Pegasus v29 • Settings &amp; BLE Sniffer</h2>
+        <h2>VTB Pegasus v31 • Settings &amp; BLE Sniffer</h2>
         <button id="closeSettingsBtn" class="action-btn" type="button">Done</button>
       </div>
       <div class="modal-body">
@@ -639,7 +649,7 @@
         </div>
 
         <div class="section-box">
-          <div class="section-title"><span>Speed Source &amp; Calibration</span></div>
+          <div class="section-title"><span>Speed Source, Map &amp; Calibration</span></div>
           <div class="grid-2">
             <div class="field-group">
               <label for="speedSourceSelect">Speed Source</label>
@@ -649,12 +659,10 @@
               </select>
             </div>
             <div class="field-group">
-              <label for="regenToggleSelect">Regen Braking</label>
-              <select id="regenToggleSelect">
-                <option value="OFF">OFF</option>
-                <option value="LOW">LOW (15%)</option>
-                <option value="MED">MED (30%)</option>
-                <option value="HIGH">HIGH (50%)</option>
+              <label for="mapThemeSelect">Map Theme</label>
+              <select id="mapThemeSelect">
+                <option value="DARK" selected>Dark Mode (Night HUD)</option>
+                <option value="LIGHT">Daylight Map</option>
               </select>
             </div>
             <div class="field-group">
@@ -672,6 +680,6 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="app.js?v=29"></script>
+  <script src="app.js?v=31"></script>
 </body>
 </html>

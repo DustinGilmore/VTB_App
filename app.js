@@ -1,14 +1,14 @@
-/* VTB Pegasus HUD v29 - app.js
-   Decoded 61-byte Ventus VTB-FOC frame parser (FF FF FF 01 ... AA BB CC DD):
-   - Checksum: sum(bytes[0..55]) & 0xFF === bytes[56]
-   - Bytes 10..11 (uint16 BE / 10): Live Pack Voltage (e.g. 0x0426 = 106.2 V)
+/* VTB Pegasus HUD v30 - app.js
+   Verified against live VTB-FOC 61-byte packet capture (FF FF FF 01 ... AA BB CC DD):
+   - Byte 56 checksum: sum(bytes[0..55]) & 0xFF === bytes[56] (verified: 0x05, 0x06, 0x0A, 0x07...)
+   - Bytes 10..11 (uint16 BE / 10): Live Pack Voltage (0x0423 = 105.9 V -> 87% on 26S)
    - Bytes 14..15 (uint16 BE / 10): Nominal Pack Voltage (0x03C0 = 96.0 V)
-   - Bytes 16..17 (int16 BE / 10): Battery / Bus Current (A)
-   - Bytes 18..19 (int16 BE / 10): Phase Current (A)
-   - Bytes 20..21 (uint16 BE): Motor RPM
-   - Bytes 44 (uint8): Active Ride Mode index
-   - Bytes 48 (uint8): Controller Temp (°F, 0x56 = 86°F)
-   - Bytes 50 (uint8): Motor Temp (°F, 0x54 = 84°F)
+   - Bytes 16..17 (int16 BE / 10): Bus / Battery Current (A)
+   - Bytes 18..19 (int16 BE / 10): Phase Current (A) (noise floor <= 0.2A clamped to 0A at idle)
+   - Bytes 20..21 (uint16 BE): Motor RPM / ERPM
+   - Byte 44 (uint8): Active Ride Mode (0x03 = EASYGO)
+   - Byte 48 (uint8): Controller Temp (°F, 0x55 = 85°F, 0x56 = 86°F)
+   - Byte 50 (uint8): Motor Temp (°F, 0x53 = 83°F, 0x54 = 84°F)
 */
 
 (function () {
@@ -22,7 +22,6 @@
     { name: "BOOST", kw: 76.0, phaseA: 800 }
   ];
 
-  // Ventus VTB mode byte mapping (byte 44: 0x03 = EASYGO in your capture)
   const VTB_MODE_BYTE_MAP = {
     1: 1, // ECO
     2: 2, // SPORT
@@ -349,7 +348,6 @@
   }
 
   function parseVentus61Frame(bytes, dataView) {
-    // Header: FF FF FF 01, Footer: AA BB CC DD (61 bytes total)
     if (
       bytes.length < 61 ||
       bytes[0] !== 0xff ||
@@ -372,33 +370,35 @@
       return false;
     }
 
-    // 1. Live Pack Voltage at bytes 10..11 (Big-Endian uint16 / 10.0) -> e.g. 0x0426 = 106.2 V
+    // 1. Live Pack Voltage at bytes 10..11 (Big-Endian uint16 / 10.0) -> e.g. 0x0423 = 105.9 V
     const liveVolt = dataView.getUint16(10, false) / 10.0;
     if (liveVolt > 40.0 && liveVolt < 130.0) {
       state.voltage = liveVolt;
       state.battPct = voltageTo26SPct(liveVolt);
     }
 
-    // 2. Bus / Battery Current at bytes 16..17 (Big-Endian int16 / 10.0)
-    //    Phase Current at bytes 18..19 (Big-Endian int16 / 10.0)
-    const busAmps = dataView.getInt16(16, false) / 10.0;
-    const phaseAmps = dataView.getInt16(18, false) / 10.0;
+    // 2. Bus Current (bytes 16..17) & Phase Current (bytes 18..19)
+    const busAmpsRaw = dataView.getInt16(16, false) / 10.0;
+    const phaseAmpsRaw = dataView.getInt16(18, false) / 10.0;
+    // Clamp 0.1A idle ADC jitter to 0A
+    const busAmps = Math.abs(busAmpsRaw) <= 0.2 ? 0 : busAmpsRaw;
+    const phaseAmps = Math.abs(phaseAmpsRaw) <= 0.2 ? 0 : phaseAmpsRaw;
     state.currentA = Math.abs(phaseAmps) > 0 ? phaseAmps : busAmps;
 
-    // 3. Electrical Output Power (kW = Pack Voltage * Bus Current / 1000)
+    // 3. Electrical Output Power (kW)
     state.powerKw = Math.max(0, (state.voltage * Math.abs(busAmps)) / 1000.0);
 
     // 4. Motor RPM / ERPM at bytes 20..21 (Big-Endian uint16)
     state.rpm = dataView.getUint16(20, false);
 
-    // 5. Ride Mode sync at byte 44
+    // 5. Ride Mode sync at byte 44 (0x03 = EASYGO)
     const modeCode = bytes[44];
     if (VTB_MODE_BYTE_MAP[modeCode] !== undefined && VTB_MODE_BYTE_MAP[modeCode] !== state.modeIdx) {
       state.modeIdx = VTB_MODE_BYTE_MAP[modeCode];
       renderMode();
     }
 
-    // 6. Controller Temp (°F) at byte 48 (0x56 = 86°F) & Motor Temp (°F) at byte 50 (0x54 = 84°F)
+    // 6. Controller Temp (°F) at byte 48 (0x55 = 85°F) & Motor Temp (°F) at byte 50 (0x54 = 84°F)
     const ctrlF = bytes[48];
     const motorF = bytes[50];
     if (ctrlF > 0 && ctrlF < 250) state.ctrlTempF = ctrlF;
@@ -412,12 +412,10 @@
     const bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, dataView.byteLength);
     logBlePacket(uuidShort, bytes);
 
-    // Primary: Ventus VTB-FOC 61-byte telemetry frame
     if (parseVentus61Frame(bytes, dataView)) {
       return;
     }
 
-    // Fallback: UTF-8 JSON / ASCII text frames
     try {
       const text = new TextDecoder().decode(bytes).trim();
       if (text.startsWith("{") && text.endsWith("}")) {
