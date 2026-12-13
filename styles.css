@@ -8,7 +8,7 @@
 
 :root {
   --bg: #090b10;
-  --panel: rgba(9, 13, 21, 0.92);
+  --panel: rgba(9, 13, 21, 0.9);
   --panel-solid: #101520;
   --border: rgba(255, 255, 255, 0.16);
   --text: #f3f6fc;
@@ -76,7 +76,7 @@ html, body {
 }
 
 /* =========================================================================
-   TRUE EDGE-TO-EDGE FULL-SCREEN STAGE (BLEEDS BEHIND DYNAMIC ISLAND)
+   100% FULL-BLEED STAGE (EXTENDS INTO DYNAMIC ISLAND / PILL ZONE ON LEFT)
    ========================================================================= */
 .hud-stage {
   position: fixed;
@@ -84,8 +84,8 @@ html, body {
   left: 0;
   right: 0;
   bottom: 0;
-  width: 100%;
-  height: 100%;
+  width: 100vw;
+  height: 100vh;
   display: flex;
   overflow: hidden;
   background: #05070a;
@@ -125,7 +125,10 @@ body.mode-split .map-pane {
 #map,
 #google-map {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   width: 100%;
   height: 100%;
   background: #0b0e14;
@@ -141,7 +144,10 @@ body.mode-split .map-pane {
 
 #hud-canvas {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   width: 100%;
   height: 100%;
   display: block;
@@ -150,7 +156,10 @@ body.mode-split .map-pane {
 }
 
 /* =========================================================================
-   FLOATING SIDE RAILS (CLEAR OF DYNAMIC ISLAND, ZERO WASTED MARGIN)
+   SIDE RAILS:
+   - LEFT RAIL: Sits immediately beside the Dynamic Island pill (left: var(--safe-l))
+     while the map/camera fills the entire screen behind & to the left of the pill.
+   - RIGHT RAIL: Flush to right: 0 with zero wasted margin.
    ========================================================================= */
 .hud-side-rail {
   position: fixed;
@@ -175,9 +184,10 @@ body.mode-split .map-pane {
 }
 
 .hud-rail-right {
-  right: var(--safe-r);
+  right: 0;
+  width: calc(72px + var(--safe-r));
+  padding-right: calc(var(--safe-r) + 5px);
   border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
 }
 
 .rail-top-row {

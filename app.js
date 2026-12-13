@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var STORAGE_KEY = "vtb_pegasus_hud_v2";
+  var STORAGE_KEY = "vtb_pegasus_hud_v6";
 
   var state = {
     viewMode: "full-map", // "full-map" | "split" | "full-cam"
@@ -53,7 +53,7 @@
       rearSprocket: 48,
       tireDiamIn: 24.5,
       units: "mph", // "mph" | "kmh"
-      mapStyle: "dark",
+      mapStyle: "esri-dark",
       mapApiKey: "",
       mapCustomUrl: ""
     },
@@ -78,6 +78,7 @@
   // Map engines (Leaflet + native Google Maps JS API)
   var leafletMap = null;
   var activeTileLayer = null;
+  var activeRefLayer = null;
   var leafletPolyline = null;
   var leafletMarker = null;
 
@@ -104,11 +105,18 @@
 
   function loadSavedState() {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
+      var raw =
+        localStorage.getItem(STORAGE_KEY) ||
+        localStorage.getItem("vtb_pegasus_hud_v4") ||
+        localStorage.getItem("vtb_pegasus_hud_v2") ||
+        localStorage.getItem("vtb_pegasus_hud_v1");
       if (!raw) return;
       var parsed = JSON.parse(raw);
       if (parsed.config) {
         Object.assign(state.config, parsed.config);
+        if (!state.config.mapStyle || state.config.mapStyle === "dark") {
+          state.config.mapStyle = "esri-dark";
+        }
       }
       if (typeof parsed.tripMiles === "number" && isFinite(parsed.tripMiles)) {
         state.tripMiles = parsed.tripMiles;
@@ -132,9 +140,6 @@
     } catch (e) {}
   }
 
-  // =========================================================================
-  // DYNAMIC GEARING & SPEED CALCULATION
-  // =========================================================================
   function getFinalDriveRatio() {
     var primary = Math.max(0.1, Number(state.config.primaryRatio) || 2.18);
     var front = Math.max(1, Number(state.config.frontSprocket) || 13);
@@ -177,9 +182,6 @@
     renderTelemetry();
   }
 
-  // =========================================================================
-  // 26S PEGASUS VOLTAGE -> SOC CURVE & VTB-FOC 61-BYTE PARSER
-  // =========================================================================
   function estimate26sSoc(volts) {
     if (volts <= 78.0) return 0;
     if (volts >= 109.2) return 100;
@@ -335,9 +337,6 @@
     state.lastDistanceTs = now;
   }
 
-  // =========================================================================
-  // RENDER UI TELEMETRY
-  // =========================================================================
   function renderTelemetry() {
     var t = state.telemetry;
     var isKmh = state.config.units === "kmh";
@@ -370,9 +369,6 @@
     $("val-bms-cycles").textContent = t.bmsCycles !== null ? String(t.bmsCycles) : "--";
   }
 
-  // =========================================================================
-  // WEB BLUETOOTH (BLUEFY iOS + CHROME ANDROID)
-  // =========================================================================
   var COMMON_BLE_SERVICES = [
     0xffe0,
     0xfff0,
@@ -502,9 +498,6 @@
     }
   }
 
-  // =========================================================================
-  // BENCH DEMO MODE
-  // =========================================================================
   function toggleDemoMode() {
     if (state.demoActive) {
       clearInterval(state.demoTimer);
@@ -558,7 +551,7 @@
   }
 
   // =========================================================================
-  // MULTI-PROVIDER MAPS API (GOOGLE MAPS JS API + MAPBOX + STADIA + LEAFLET)
+  // MULTI-PROVIDER MAPS API (ESRI DARK KEYLESS + GOOGLE + MAPBOX + STADIA)
   // =========================================================================
   function getTileConfig() {
     var style = state.config.mapStyle;
@@ -606,8 +599,9 @@
       };
     }
     return {
-      url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-      maxZoom: 20
+      url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      refUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+      maxZoom: 16
     };
   }
 
@@ -717,6 +711,11 @@
     if (!leafletMap) return;
     if (activeTileLayer) {
       leafletMap.removeLayer(activeTileLayer);
+      activeTileLayer = null;
+    }
+    if (activeRefLayer) {
+      leafletMap.removeLayer(activeRefLayer);
+      activeRefLayer = null;
     }
     var cfg = getTileConfig();
     var layerOpts = { maxZoom: cfg.maxZoom };
@@ -725,6 +724,9 @@
       layerOpts.zoomOffset = cfg.zoomOffset || 0;
     }
     activeTileLayer = L.tileLayer(cfg.url, layerOpts).addTo(leafletMap);
+    if (cfg.refUrl) {
+      activeRefLayer = L.tileLayer(cfg.refUrl, { maxZoom: cfg.maxZoom }).addTo(leafletMap);
+    }
     setTimeout(function () {
       leafletMap.invalidateSize();
     }, 60);
@@ -883,9 +885,6 @@
     }, 3000);
   }
 
-  // =========================================================================
-  // CAMERA STREAM, RACING TELEMETRY CANVAS OVERLAY & RECORDING
-  // =========================================================================
   function stopCameraTracks() {
     if (state.mediaStream) {
       state.mediaStream.getTracks().forEach(function (track) {
@@ -920,7 +919,6 @@
     var speedVal = Math.round(isKmh ? t.speedMph * 1.60934 : t.speedMph);
     var speedUnit = isKmh ? "KM/H" : "MPH";
 
-    // Top racing telemetry ribbon (clear of side rails)
     ctx.fillStyle = "rgba(7, 10, 16, 0.72)";
     ctx.fillRect(0, 0, w, 38);
     ctx.strokeStyle = "rgba(0, 229, 255, 0.45)";
@@ -935,16 +933,16 @@
 
     if (state.signalLeft && Math.floor(Date.now() / 350) % 2 === 0) {
       ctx.fillStyle = "#00e676";
-      ctx.fillText("◀ LEFT", 86, 19);
+      ctx.fillText("◀ LEFT", 136, 19);
     }
     if (state.highBeam) {
       ctx.fillStyle = "#448aff";
-      ctx.fillText("≡D HI-BEAM", 154, 19);
+      ctx.fillText("≡D HI-BEAM", 204, 19);
     }
     if (state.signalRight && Math.floor(Date.now() / 350) % 2 === 0) {
       ctx.fillStyle = "#00e676";
       ctx.textAlign = "right";
-      ctx.fillText("RIGHT ▶", w - 86, 19);
+      ctx.fillText("RIGHT ▶", w - 136, 19);
       ctx.textAlign = "left";
     }
 
@@ -962,11 +960,10 @@
     ctx.fillText(headerText, w / 2, 19);
     ctx.textAlign = "left";
 
-    // Bottom racing telemetry bar (inset inside side rails)
     var barH = 60;
     var y0 = h - barH;
-    var leftPad = state.viewMode === "full-cam" ? 80 : 6;
-    var rightPad = state.viewMode === "full-cam" ? 80 : 6;
+    var leftPad = state.viewMode === "full-cam" ? 132 : 6;
+    var rightPad = state.viewMode === "full-cam" ? 132 : 6;
     var innerW = Math.max(200, w - leftPad - rightPad);
 
     ctx.fillStyle = "rgba(7, 10, 16, 0.78)";
@@ -1132,9 +1129,6 @@
     }, 500);
   }
 
-  // =========================================================================
-  // VIEW MODES, INDICATORS & UI BINDINGS
-  // =========================================================================
   function setViewMode(mode) {
     state.viewMode = mode;
     document.body.classList.remove("mode-full-map", "mode-full-cam", "mode-split");
@@ -1303,9 +1297,6 @@
     window.addEventListener("resize", refreshActiveMapSize);
   }
 
-  // =========================================================================
-  // BOOTSTRAP
-  // =========================================================================
   loadSavedState();
   syncGearingInputsToUI();
   renderTelemetry();
