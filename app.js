@@ -4,8 +4,8 @@
   var STORAGE_KEY = "vtb_pegasus_hud_v10";
 
   var state = {
-    viewMode: "full-map", // "full-map" | "split" | "full-cam"
-    camFacing: "environment", // "environment" | "user"
+    viewMode: "full-map",
+    camFacing: "environment",
     signalLeft: false,
     signalRight: false,
     highBeam: false,
@@ -13,22 +13,18 @@
     demoTimer: null,
     demoTick: 0,
 
-    // BLE handles & full characteristic registry
     ctrlDevice: null,
     ctrlNotifyChar: null,
     ctrlWriteChar: null,
-    ctrlAllChars: [],
     bmsDevice: null,
     bmsNotifyChar: null,
     bmsWriteChar: null,
-    bmsAllChars: [],
     writesArmed: false,
     frameCount: 0,
     hexLogLines: [],
     lastCtrlBytes: null,
     lastBmsBytes: null,
 
-    // Live Telemetry (VTB Max + Ryuga 81kW + Pegasus BMS)
     telemetry: {
       volts: 0.0,
       battAmps: 0.0,
@@ -49,20 +45,18 @@
       bmsCycles: null
     },
 
-    // Gearing & Map Configuration
     config: {
       polePairs: 4,
       primaryRatio: 2.18,
       frontSprocket: 13,
       rearSprocket: 48,
       tireDiamIn: 24.5,
-      units: "mph", // "mph" | "kmh"
+      units: "mph",
       mapStyle: "esri-dark",
       mapApiKey: "",
       mapCustomUrl: ""
     },
 
-    // GPS & Route
     tripMiles: 0.0,
     lastDistanceTs: null,
     gpsPaused: false,
@@ -70,7 +64,6 @@
     routeCoords: [],
     lastGpsLatLng: null,
 
-    // Camera & Recorder
     mediaStream: null,
     mediaRecorder: null,
     recordedChunks: [],
@@ -79,7 +72,6 @@
     recTimerInterval: null
   };
 
-  // Map engines (Leaflet + native Google Maps JS API)
   var leafletMap = null;
   var activeTileLayer = null;
   var activeRefLayer = null;
@@ -97,7 +89,6 @@
     { elementType: "labels.text.stroke", stylers: [{ color: "#0d111a" }] },
     { elementType: "labels.text.fill", stylers: [{ color: "#74839c" }] },
     { featureType: "road", elementType: "geometry", stylers: [{ color: "#1c2536" }] },
-    { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#111722" }] },
     { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#263652" }] },
     { featureType: "water", elementType: "geometry", stylers: [{ color: "#070b12" }] },
     { featureType: "poi", elementType: "labels", stylers: [{ visibility: "off" }] }
@@ -109,16 +100,15 @@
 
   function loadSavedState() {
     try {
-      var raw =
-        localStorage.getItem(STORAGE_KEY) ||
-        localStorage.getItem("vtb_pegasus_hud_v6") ||
-        localStorage.getItem("vtb_pegasus_hud_v4") ||
-        localStorage.getItem("vtb_pegasus_hud_v2") ||
-        localStorage.getItem("vtb_pegasus_hud_v1");
+      var raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("vtb_pegasus_hud_v6");
       if (!raw) return;
       var parsed = JSON.parse(raw);
       if (parsed.config) {
-        Object.assign(state.config, parsed.config);
+        for (var k in parsed.config) {
+          if (Object.prototype.hasOwnProperty.call(parsed.config, k)) {
+            state.config[k] = parsed.config[k];
+          }
+        }
         if (!state.config.mapStyle || state.config.mapStyle === "dark") {
           state.config.mapStyle = "esri-dark";
         }
@@ -161,8 +151,7 @@
     var finalRatio = getFinalDriveRatio();
     var wheelRpm = motorMechanicalRpm / finalRatio;
     var circMeters = getTireCircumferenceMeters();
-    var metersPerHour = wheelRpm * circMeters * 60;
-    return metersPerHour / 1609.344;
+    return (wheelRpm * circMeters * 60) / 1609.344;
   }
 
   function syncGearingInputsToUI() {
@@ -179,10 +168,8 @@
   }
 
   function updateGearingBanner() {
-    var ratio = getFinalDriveRatio();
-    var circ = getTireCircumferenceMeters();
-    $("lbl-final-ratio").textContent = ratio.toFixed(2) + " : 1";
-    $("lbl-tire-circ").textContent = circ.toFixed(3) + " m";
+    $("lbl-final-ratio").textContent = getFinalDriveRatio().toFixed(2) + " : 1";
+    $("lbl-tire-circ").textContent = getTireCircumferenceMeters().toFixed(3) + " m";
     state.telemetry.speedMph = computeWheelSpeedMph(state.telemetry.rpm);
     renderTelemetry();
   }
@@ -190,8 +177,7 @@
   function estimate26sSoc(volts) {
     if (volts <= 78.0) return 0;
     if (volts >= 109.2) return 100;
-    var pct = ((volts - 78.0) / (109.2 - 78.0)) * 100;
-    return Math.max(0, Math.min(100, Math.round(pct)));
+    return Math.max(0, Math.min(100, Math.round(((volts - 78.0) / 31.2) * 100)));
   }
 
   function cToF(c) {
@@ -201,13 +187,10 @@
   function appendLogLine(text) {
     var ts = new Date().toTimeString().split(" ")[0];
     state.hexLogLines.push("[" + ts + "] " + text);
-    if (state.hexLogLines.length > 150) {
-      state.hexLogLines.shift();
-    }
+    if (state.hexLogLines.length > 150) state.hexLogLines.shift();
     var logEl = $("ble-hex-log");
     if (logEl) {
-      logEl.textContent = state.hexLogLines.join("
-");
+      logEl.textContent = state.hexLogLines.join("\n");
       logEl.scrollTop = logEl.scrollHeight;
     }
   }
@@ -228,9 +211,7 @@
       }
     }
     var line = "(" + bytes.length + "B): " + hex.join(" ");
-    if (diffs.length > 0 && diffs.length <= 12) {
-      line += "  | Δ " + diffs.join(", ");
-    }
+    if (diffs.length > 0 && diffs.length <= 12) line += " | d " + diffs.join(", ");
     return line;
   }
 
@@ -245,25 +226,19 @@
     var bytes = new Uint8Array(dataView.buffer, dataView.byteOffset, len);
     appendHexLog("CTRL RX", bytes, state.lastCtrlBytes);
     state.lastCtrlBytes = new Uint8Array(bytes);
-
     if (len < 61) return;
 
     var sum = 0;
-    for (var i = 0; i < 56; i++) {
-      sum = (sum + bytes[i]) & 0xff;
-    }
+    for (var i = 0; i < 56; i++) sum = (sum + bytes[i]) & 0xff;
     if (sum !== bytes[56]) return;
 
     var rawVolts = (bytes[8] << 8) | bytes[9];
-    if (rawVolts < 400 || rawVolts > 1300) {
-      rawVolts = (bytes[10] << 8) | bytes[11];
-    }
+    if (rawVolts < 400 || rawVolts > 1300) rawVolts = (bytes[10] << 8) | bytes[11];
     var volts = rawVolts / 10.0;
 
     var rawBattAmps = dataView.getInt16(16, false) / 10.0;
     var rawERpm = dataView.getUint16(18, false);
     var phaseAmps = dataView.getInt16(20, false);
-
     if (Math.abs(rawBattAmps) < 0.8 && rawERpm < 25) {
       rawBattAmps = 0.0;
       phaseAmps = 0;
@@ -271,25 +246,10 @@
 
     var polePairs = Math.max(1, Number(state.config.polePairs) || 4);
     var mechRpm = Math.round(rawERpm / polePairs);
-
     var pitchDeg = dataView.getInt16(38, false);
-    if (Math.abs(pitchDeg) > 180) {
-      pitchDeg = Math.round(pitchDeg / 10);
-    }
-    var wheelieActive = Boolean((bytes[6] & 0x20) || bytes[7] === 1);
+    if (Math.abs(pitchDeg) > 180) pitchDeg = Math.round(pitchDeg / 10);
 
-    var modeMap = {
-      0: "EASYGO",
-      1: "ECO",
-      2: "SPORT",
-      3: "RACE",
-      4: "BOOST"
-    };
-    var rideMode = modeMap[bytes[46]] || "MODE " + bytes[46];
-
-    var ctrlTempC = bytes[48] - 66;
-    var motorTempC = bytes[50] - 66;
-
+    var modeMap = { 0: "EASYGO", 1: "ECO", 2: "SPORT", 3: "RACE", 4: "BOOST" };
     var t = state.telemetry;
     t.volts = volts;
     t.battAmps = rawBattAmps;
@@ -298,16 +258,11 @@
     t.rpm = mechRpm;
     t.speedMph = computeWheelSpeedMph(mechRpm);
     t.pitchDeg = pitchDeg;
-    t.wheelieActive = wheelieActive;
-    t.rideMode = rideMode;
-    t.ctrlTempF = cToF(ctrlTempC);
-    t.motorTempF = cToF(motorTempC);
-
-    if (t.bmsConnected && typeof t.bmsSocPct === "number") {
-      t.socPct = t.bmsSocPct;
-    } else {
-      t.socPct = estimate26sSoc(volts);
-    }
+    t.wheelieActive = Boolean((bytes[6] & 0x20) || bytes[7] === 1);
+    t.rideMode = modeMap[bytes[46]] || "MODE " + bytes[46];
+    t.ctrlTempF = cToF(bytes[48] - 66);
+    t.motorTempF = cToF(bytes[50] - 66);
+    t.socPct = (t.bmsConnected && typeof t.bmsSocPct === "number") ? t.bmsSocPct : estimate26sSoc(volts);
 
     accumulateTripDistance(t.speedMph);
     renderTelemetry();
@@ -325,7 +280,6 @@
     if (len >= 24 && bytes[0] === 0xdd && bytes[1] === 0x03) {
       var packVolts = ((bytes[4] << 8) | bytes[5]) / 100.0;
       var packCurrent = dataView.getInt16(6, false) / 100.0;
-      var cycles = (bytes[12] << 8) | bytes[13];
       var soc = bytes[23];
       if (packVolts > 50 && packVolts < 130) t.volts = packVolts;
       if (Math.abs(packCurrent) < 500) t.battAmps = packCurrent;
@@ -333,24 +287,12 @@
         t.bmsSocPct = soc;
         t.socPct = soc;
       }
-      t.bmsCycles = cycles;
+      t.bmsCycles = (bytes[12] << 8) | bytes[13];
       if (len >= 29) {
-        var ntc1Raw = (bytes[27] << 8) | bytes[28];
-        var tempC = (ntc1Raw - 2731) / 10.0;
-        if (tempC > -40 && tempC < 150) {
-          t.bmsMosTempF = cToF(tempC);
-        }
-      }
-    } else if (len >= 6) {
-      for (var i = 2; i < Math.min(len, 28); i++) {
-        if (bytes[i] > 0 && bytes[i] <= 100 && bytes[0] === 0x55) {
-          t.bmsSocPct = bytes[i];
-          t.socPct = bytes[i];
-          break;
-        }
+        var tempC = (((bytes[27] << 8) | bytes[28]) - 2731) / 10.0;
+        if (tempC > -40 && tempC < 150) t.bmsMosTempF = cToF(tempC);
       }
     }
-
     renderTelemetry();
   }
 
@@ -358,9 +300,7 @@
     var now = Date.now();
     if (state.lastDistanceTs && speedMph > 0.4) {
       var dtHours = (now - state.lastDistanceTs) / 3600000;
-      if (dtHours > 0 && dtHours < 0.05) {
-        state.tripMiles += speedMph * dtHours;
-      }
+      if (dtHours > 0 && dtHours < 0.05) state.tripMiles += speedMph * dtHours;
     }
     state.lastDistanceTs = now;
   }
@@ -373,13 +313,7 @@
 
     $("hud-speed").textContent = String(Math.round(dispSpeed));
     $("hud-speed-unit").textContent = isKmh ? "KM/H" : "MPH";
-
-    if (typeof t.socPct === "number") {
-      $("hud-batt").innerHTML = t.socPct + "<small>%</small>";
-    } else {
-      $("hud-batt").innerHTML = "--<small>%</small>";
-    }
-
+    $("hud-batt").innerHTML = (typeof t.socPct === "number" ? t.socPct : "--") + "<small>%</small>";
     $("hud-trip").textContent = dispTrip.toFixed(1);
     $("hud-trip-unit").textContent = isKmh ? "KM" : "MI";
 
@@ -389,24 +323,16 @@
     $("val-kw").textContent = t.kw.toFixed(1) + " kW";
     $("val-rpm").textContent = String(t.rpm);
     $("val-mode").textContent = t.rideMode;
-    $("val-ctrl-temp").textContent = t.ctrlTempF !== null ? t.ctrlTempF + " °F" : "-- °F";
-    $("val-motor-temp").textContent = t.motorTempF !== null ? t.motorTempF + " °F" : "-- °F";
-    $("val-pitch").textContent = t.pitchDeg + "° (" + (t.wheelieActive ? "ON" : "OFF") + ")";
+    $("val-ctrl-temp").textContent = t.ctrlTempF !== null ? t.ctrlTempF + " F" : "-- F";
+    $("val-motor-temp").textContent = t.motorTempF !== null ? t.motorTempF + " F" : "-- F";
+    $("val-pitch").textContent = t.pitchDeg + " deg (" + (t.wheelieActive ? "ON" : "OFF") + ")";
     $("val-bms-delta").textContent = t.bmsCellDeltaMv !== null ? t.bmsCellDeltaMv + " mV" : "-- mV";
-    $("val-bms-temp").textContent = t.bmsMosTempF !== null ? t.bmsMosTempF + " °F" : "-- °F";
+    $("val-bms-temp").textContent = t.bmsMosTempF !== null ? t.bmsMosTempF + " F" : "-- F";
     $("val-bms-cycles").textContent = t.bmsCycles !== null ? String(t.bmsCycles) : "--";
   }
 
-  // Broad BLE Service UUIDs (VTB FOC, Nordic UART, JBD/JK/ANT BMS, Standard GATT)
   var COMMON_BLE_SERVICES = [
-    0xffe0,
-    0xffe5,
-    0xfff0,
-    0xff00,
-    0x1800,
-    0x1801,
-    0x180a,
-    0x180f,
+    0xffe0, 0xffe5, 0xfff0, 0xff00, 0x1800, 0x1801, 0x180a, 0x180f,
     "0000ffe0-0000-1000-8000-00805f9b34fb",
     "0000ffe5-0000-1000-8000-00805f9b34fb",
     "0000fff0-0000-1000-8000-00805f9b34fb",
@@ -426,116 +352,106 @@
     return list.join("/");
   }
 
-  async function connectBleRole(role) {
+  function subscribeNotifyList(list, idx, handlerFn, prefix) {
+    if (idx >= list.length) return Promise.resolve();
+    var c = list[idx];
+    return c.startNotifications().then(function () {
+      c.addEventListener("characteristicvaluechanged", function (ev) {
+        handlerFn(ev.target.value);
+      });
+      appendLogLine("  SUBSCRIBED " + prefix + ": " + c.uuid);
+      return subscribeNotifyList(list, idx + 1, handlerFn, prefix);
+    }).catch(function () {
+      return subscribeNotifyList(list, idx + 1, handlerFn, prefix);
+    });
+  }
+
+  function scanServices(services, idx, notifyChars, writeHolder) {
+    if (idx >= services.length) return Promise.resolve();
+    var svc = services[idx];
+    appendLogLine("  SVC: " + svc.uuid);
+    return svc.getCharacteristics().then(function (chars) {
+      for (var j = 0; j < chars.length; j++) {
+        var c = chars[j];
+        appendLogLine("    CHAR: " + c.uuid + " [" + describeCharProps(c.properties) + "]");
+        if (c.properties.notify || c.properties.indicate) notifyChars.push(c);
+        if ((c.properties.writeWithoutResponse || c.properties.write) && !writeHolder.char) {
+          writeHolder.char = c;
+        }
+      }
+      return scanServices(services, idx + 1, notifyChars, writeHolder);
+    });
+  }
+
+  function connectBleRole(role) {
     if (!navigator.bluetooth) {
-      alert("Web Bluetooth is not available in this browser. Use Bluefy on iPhone or Chrome on Android.");
+      alert("Web Bluetooth not available. Use Bluefy on iPhone or Chrome on Android.");
       return;
     }
 
-    try {
-      var device = await navigator.bluetooth.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: COMMON_BLE_SERVICES
-      });
+    var selectedDevice = null;
+    var devName = "BLE Device";
+    var notifyChars = [];
+    var writeHolder = { char: null };
 
-      var devName = device.name || "Unnamed BLE";
-      appendLogLine(role.toUpperCase() + " CONNECTING -> " + devName + " (" + device.id + ")");
-
-      var server = await device.gatt.connect();
-      var services = await server.getPrimaryServices();
-      var notifyChars = [];
-      var writeChar = null;
-      var allChars = [];
-
-      for (var i = 0; i < services.length; i++) {
-        var svc = services[i];
-        appendLogLine("  SVC: " + svc.uuid);
-        var chars = await svc.getCharacteristics();
-        for (var j = 0; j < chars.length; j++) {
-          var c = chars[j];
-          var propsStr = describeCharProps(c.properties);
-          appendLogLine("    CHAR: " + c.uuid + " [" + propsStr + "]");
-          allChars.push({ uuid: c.uuid, svcUuid: svc.uuid, char: c, props: propsStr });
-
-          if (c.properties.notify || c.properties.indicate) {
-            notifyChars.push(c);
-          }
-          if ((c.properties.writeWithoutResponse || c.properties.write) && !writeChar) {
-            writeChar = c;
-          }
-        }
-      }
-
+    navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: COMMON_BLE_SERVICES
+    }).then(function (device) {
+      selectedDevice = device;
+      devName = device.name || "Unnamed BLE";
+      appendLogLine(role.toUpperCase() + " CONNECTING -> " + devName);
+      return device.gatt.connect();
+    }).then(function (server) {
+      return server.getPrimaryServices();
+    }).then(function (services) {
+      return scanServices(services, 0, notifyChars, writeHolder);
+    }).then(function () {
       var primaryNotify = notifyChars.length > 0 ? notifyChars[0] : null;
-
       if (role === "ctrl") {
-        state.ctrlDevice = device;
+        state.ctrlDevice = selectedDevice;
         state.ctrlNotifyChar = primaryNotify;
-        state.ctrlWriteChar = writeChar;
-        state.ctrlAllChars = allChars;
+        state.ctrlWriteChar = writeHolder.char;
         $("pill-ctrl").textContent = "CTRL: ON";
         $("pill-ctrl").className = "status-pill online";
 
-        device.addEventListener("gattserverdisconnected", function () {
-          appendLogLine("CTRL DISCONNECTED: " + devName);
+        selectedDevice.addEventListener("gattserverdisconnected", function () {
+          appendLogLine("CTRL DISCONNECTED");
           $("pill-ctrl").textContent = "CTRL: OFF";
           $("pill-ctrl").className = "status-pill offline";
           state.ctrlNotifyChar = null;
           state.ctrlWriteChar = null;
         });
-
-        for (var k = 0; k < notifyChars.length; k++) {
-          try {
-            await notifyChars[k].startNotifications();
-            notifyChars[k].addEventListener("characteristicvaluechanged", function (ev) {
-              parseVtbFocPacket(ev.target.value);
-            });
-            appendLogLine("  SUBSCRIBED CTRL NOTIFY: " + notifyChars[k].uuid);
-          } catch (subErr) {
-            appendLogLine("  NOTIFY SKIP (" + notifyChars[k].uuid + "): " + subErr.message);
-          }
-        }
+        return subscribeNotifyList(notifyChars, 0, parseVtbFocPacket, "CTRL");
       } else {
-        state.bmsDevice = device;
+        state.bmsDevice = selectedDevice;
         state.bmsNotifyChar = primaryNotify;
-        state.bmsWriteChar = writeChar;
-        state.bmsAllChars = allChars;
+        state.bmsWriteChar = writeHolder.char;
         state.telemetry.bmsConnected = true;
         $("pill-bms").textContent = "BMS: ON";
         $("pill-bms").className = "status-pill online";
 
-        device.addEventListener("gattserverdisconnected", function () {
-          appendLogLine("BMS DISCONNECTED: " + devName);
+        selectedDevice.addEventListener("gattserverdisconnected", function () {
+          appendLogLine("BMS DISCONNECTED");
           state.telemetry.bmsConnected = false;
           $("pill-bms").textContent = "BMS: OFF";
           $("pill-bms").className = "status-pill offline";
           state.bmsNotifyChar = null;
           state.bmsWriteChar = null;
         });
-
-        for (var m = 0; m < notifyChars.length; m++) {
-          try {
-            await notifyChars[m].startNotifications();
-            notifyChars[m].addEventListener("characteristicvaluechanged", function (ev) {
-              parsePegasusBmsPacket(ev.target.value);
-            });
-            appendLogLine("  SUBSCRIBED BMS NOTIFY: " + notifyChars[m].uuid);
-          } catch (bmsSubErr) {
-            appendLogLine("  BMS NOTIFY SKIP (" + notifyChars[m].uuid + "): " + bmsSubErr.message);
-          }
-        }
+        return subscribeNotifyList(notifyChars, 0, parsePegasusBmsPacket, "BMS");
       }
-    } catch (err) {
+    }).catch(function (err) {
       if (err && err.name !== "NotFoundError") {
-        appendLogLine(role.toUpperCase() + " ERROR: " + err.message);
-        alert("BLE Connection Error: " + err.message);
+        appendLogLine(role.toUpperCase() + " ERROR: " + (err.message || String(err)));
+        alert("BLE Error: " + (err.message || String(err)));
       }
-    }
+    });
   }
 
-  async function sendInjectedHex() {
+  function sendInjectedHex() {
     if (!state.writesArmed) {
-      alert("Arm BLE Writes first before transmitting.");
+      alert("Arm BLE Writes first.");
       return;
     }
     var raw = $("tx-hex-input").value.trim();
@@ -555,22 +471,20 @@
     var target = $("tx-target").value;
     var charObj = target === "bms" ? state.bmsWriteChar : state.ctrlWriteChar;
     if (!charObj) {
-      alert("Target BLE device is not connected or has no writable characteristic.");
+      alert("Target BLE device not connected or has no writable characteristic.");
       return;
     }
 
-    try {
-      var writeType = $("tx-write-type").value;
-      if (writeType === "withoutResponse" && charObj.properties.writeWithoutResponse) {
-        await charObj.writeValueWithoutResponse(bytes);
-      } else {
-        await charObj.writeValue(bytes);
-      }
-      appendHexLog(target.toUpperCase() + " TX (" + charObj.uuid.slice(0, 8) + ")", bytes, null);
-    } catch (e) {
-      appendLogLine(target.toUpperCase() + " TX ERROR: " + e.message);
-      alert("BLE Write Failed: " + e.message);
-    }
+    var writeType = $("tx-write-type").value;
+    var p = (writeType === "withoutResponse" && charObj.properties.writeWithoutResponse)
+      ? charObj.writeValueWithoutResponse(bytes)
+      : charObj.writeValue(bytes);
+
+    p.then(function () {
+      appendHexLog(target.toUpperCase() + " TX", bytes, null);
+    }).catch(function (e) {
+      appendLogLine("TX ERROR: " + (e && e.message ? e.message : String(e)));
+    });
   }
 
   function toggleDemoMode() {
@@ -599,12 +513,11 @@
       var rpm = Math.round(1200 + wave * 7400);
       var volts = 106.2 - wave * 2.4;
       var battAmps = Math.round((18 + wave * 265) * 10) / 10;
-      var phaseAmps = Math.round(battAmps * 2.2);
 
       var t = state.telemetry;
       t.volts = volts;
       t.battAmps = battAmps;
-      t.phaseAmps = phaseAmps;
+      t.phaseAmps = Math.round(battAmps * 2.2);
       t.kw = (volts * battAmps) / 1000.0;
       t.rpm = rpm;
       t.speedMph = computeWheelSpeedMph(rpm);
@@ -625,9 +538,6 @@
     }, 250);
   }
 
-  // =========================================================================
-  // MULTI-PROVIDER MAPS API (ESRI DARK KEYLESS + GOOGLE + MAPBOX + STADIA)
-  // =========================================================================
   function getTileConfig() {
     var style = state.config.mapStyle;
     var key = (state.config.mapApiKey || "").trim();
@@ -656,10 +566,7 @@
       };
     }
     if (style === "custom" && customUrl) {
-      return {
-        url: customUrl.replace("{apikey}", encodeURIComponent(key)),
-        maxZoom: 20
-      };
+      return { url: customUrl.replace("{apikey}", encodeURIComponent(key)), maxZoom: 20 };
     }
     if (style === "satellite") {
       return {
@@ -668,10 +575,7 @@
       };
     }
     if (style === "street") {
-      return {
-        url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        maxZoom: 19
-      };
+      return { url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", maxZoom: 19 };
     }
     return {
       url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
@@ -688,123 +592,112 @@
       }
       var existing = document.getElementById("gmaps-sdk-script");
       if (existing) existing.remove();
-
       var cbName = "__vtbGmapsReady_" + Date.now();
       window[cbName] = function () {
         googleScriptLoadedKey = apiKey;
         delete window[cbName];
         resolve();
       };
-
       var s = document.createElement("script");
       s.id = "gmaps-sdk-script";
       s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(apiKey) + "&callback=" + cbName;
       s.async = true;
       s.onerror = function () {
-        reject(new Error("Failed to load Google Maps API script. Verify your API key."));
+        reject(new Error("Failed to load Google Maps API script."));
       };
       document.head.appendChild(s);
     });
   }
 
-  async function initOrUpdateGoogleMap(isHybrid) {
+  function initOrUpdateGoogleMap(isHybrid) {
     var key = (state.config.mapApiKey || "").trim();
     if (!key) {
-      alert("Enter your Google Maps API Key in the Maps API Key field first.");
+      alert("Enter your Google Maps API Key first.");
+      return Promise.resolve(false);
+    }
+    return loadGoogleMapsSdk(key).then(function () {
+      usingGoogleEngine = true;
+      $("map").classList.add("hidden");
+      $("google-map").classList.remove("hidden");
+
+      var startCenter = state.routeCoords.length
+        ? { lat: state.routeCoords[state.routeCoords.length - 1][0], lng: state.routeCoords[state.routeCoords.length - 1][1] }
+        : { lat: 38.2431, lng: -93.3824 };
+
+      var mapOpts = {
+        center: startCenter,
+        zoom: 16,
+        disableDefaultUI: true,
+        mapTypeId: isHybrid ? "hybrid" : "roadmap",
+        styles: isHybrid ? [] : GOOGLE_DARK_STYLES
+      };
+
+      if (!googleMap) {
+        googleMap = new window.google.maps.Map($("google-map"), mapOpts);
+        googlePolyline = new window.google.maps.Polyline({
+          path: state.routeCoords.map(function (c) { return { lat: c[0], lng: c[1] }; }),
+          geodesic: true,
+          strokeColor: "#00e5ff",
+          strokeOpacity: 0.95,
+          strokeWeight: 5,
+          map: googleMap
+        });
+        googleMarker = new window.google.maps.Marker({
+          position: startCenter,
+          map: googleMap,
+          icon: {
+            path: window.google.maps.SymbolPath.CIRCLE,
+            scale: 8,
+            fillColor: "#00e676",
+            fillOpacity: 1,
+            strokeColor: "#ffffff",
+            strokeWeight: 2
+          }
+        });
+      } else {
+        googleMap.setOptions(mapOpts);
+      }
+      return true;
+    }).catch(function (e) {
+      alert(e && e.message ? e.message : String(e));
       return false;
-    }
-
-    try {
-      await loadGoogleMapsSdk(key);
-    } catch (e) {
-      alert(e.message);
-      return false;
-    }
-
-    usingGoogleEngine = true;
-    $("map").classList.add("hidden");
-    $("google-map").classList.remove("hidden");
-
-    var startCenter = state.routeCoords.length
-      ? { lat: state.routeCoords[state.routeCoords.length - 1][0], lng: state.routeCoords[state.routeCoords.length - 1][1] }
-      : { lat: 38.2431, lng: -93.3824 };
-
-    var mapOpts = {
-      center: startCenter,
-      zoom: 16,
-      disableDefaultUI: true,
-      mapTypeId: isHybrid ? "hybrid" : "roadmap",
-      styles: isHybrid ? [] : GOOGLE_DARK_STYLES
-    };
-
-    if (!googleMap) {
-      googleMap = new window.google.maps.Map($("google-map"), mapOpts);
-      googlePolyline = new window.google.maps.Polyline({
-        path: state.routeCoords.map(function (c) { return { lat: c[0], lng: c[1] }; }),
-        geodesic: true,
-        strokeColor: "#00e5ff",
-        strokeOpacity: 0.95,
-        strokeWeight: 5,
-        map: googleMap
-      });
-      googleMarker = new window.google.maps.Marker({
-        position: startCenter,
-        map: googleMap,
-        icon: {
-          path: window.google.maps.SymbolPath.CIRCLE,
-          scale: 8,
-          fillColor: "#00e676",
-          fillOpacity: 1,
-          strokeColor: "#ffffff",
-          strokeWeight: 2
-        }
-      });
-    } else {
-      googleMap.setOptions(mapOpts);
-    }
-    return true;
+    });
   }
 
-  async function applyMapLayer() {
+  function applyMapLayer() {
     var style = state.config.mapStyle;
     var key = (state.config.mapApiKey || "").trim();
 
     if (style === "google-dark" || style === "google-hybrid") {
-      await initOrUpdateGoogleMap(style === "google-hybrid");
-      return;
+      return initOrUpdateGoogleMap(style === "google-hybrid");
     }
-
     if ((style === "mapbox-dark" || style === "mapbox-sat" || style === "stadia-dark") && !key) {
-      alert("Enter your " + style.split("-")[0].toUpperCase() + " API key first.");
-      return;
+      alert("Enter your API key first.");
+      return Promise.resolve(false);
     }
 
     usingGoogleEngine = false;
     $("google-map").classList.add("hidden");
     $("map").classList.remove("hidden");
 
-    if (!leafletMap) return;
-    if (activeTileLayer) {
-      leafletMap.removeLayer(activeTileLayer);
-      activeTileLayer = null;
-    }
-    if (activeRefLayer) {
-      leafletMap.removeLayer(activeRefLayer);
-      activeRefLayer = null;
-    }
+    if (!leafletMap) return Promise.resolve(false);
+    if (activeTileLayer) leafletMap.removeLayer(activeTileLayer);
+    if (activeRefLayer) leafletMap.removeLayer(activeRefLayer);
+
     var cfg = getTileConfig();
-    var layerOpts = { maxZoom: cfg.maxZoom };
+    var opts = { maxZoom: cfg.maxZoom };
     if (cfg.tileSize) {
-      layerOpts.tileSize = cfg.tileSize;
-      layerOpts.zoomOffset = cfg.zoomOffset || 0;
+      opts.tileSize = cfg.tileSize;
+      opts.zoomOffset = cfg.zoomOffset || 0;
     }
-    activeTileLayer = L.tileLayer(cfg.url, layerOpts).addTo(leafletMap);
+    activeTileLayer = L.tileLayer(cfg.url, opts).addTo(leafletMap);
     if (cfg.refUrl) {
       activeRefLayer = L.tileLayer(cfg.refUrl, { maxZoom: cfg.maxZoom }).addTo(leafletMap);
     }
     setTimeout(function () {
       leafletMap.invalidateSize();
     }, 60);
+    return Promise.resolve(true);
   }
 
   function refreshActiveMapSize() {
@@ -845,7 +738,6 @@
         fillOpacity: 1
       }).addTo(leafletMap);
     }
-
     applyMapLayer();
     startGpsWatch();
   }
@@ -873,9 +765,7 @@
       googleMarker.setPosition(gPt);
       if (usingGoogleEngine) googleMap.panTo(gPt);
       googlePolyline.setPath(
-        state.routeCoords.map(function (c) {
-          return { lat: c[0], lng: c[1] };
-        })
+        state.routeCoords.map(function (c) { return { lat: c[0], lng: c[1] }; })
       );
     }
   }
@@ -916,18 +806,13 @@
           }
           state.lastGpsLatLng = ll;
         }
-
         syncRouteToMaps(ll);
       },
       function () {
         $("pill-gps").textContent = "GPS: OFF";
         $("pill-gps").className = "status-pill offline";
       },
-      {
-        enableHighAccuracy: true,
-        maximumAge: 1000,
-        timeout: 10000
-      }
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
     );
   }
 
@@ -940,20 +825,14 @@
       .map(function (pt) {
         return '      <trkpt lat="' + pt[0].toFixed(6) + '" lon="' + pt[1].toFixed(6) + '"></trkpt>';
       })
-      .join("
-");
+      .join("\n");
 
     var gpx =
-      '<?xml version="1.0" encoding="UTF-8"?>
-' +
-      '<gpx version="1.1" creator="VTB Pegasus HUD">
-' +
-      "  <trk><name>Surron Ultra Bee VTB Ride</name><trkseg>
-" +
+      '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<gpx version="1.1" creator="VTB Pegasus HUD">\n' +
+      "  <trk><name>Surron Ultra Bee VTB Ride</name><trkseg>\n" +
       trkpts +
-      "
-  </trkseg></trk>
-</gpx>";
+      "\n  </trkseg></trk>\n</gpx>";
 
     var blob = new Blob([gpx], { type: "application/gpx+xml" });
     var url = URL.createObjectURL(blob);
@@ -961,40 +840,28 @@
     a.href = url;
     a.download = "vtb-route-" + Date.now() + ".gpx";
     a.click();
-    setTimeout(function () {
-      URL.revokeObjectURL(url);
-    }, 3000);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
   }
 
-  // =========================================================================
-  // CAMERA STREAM, ADAPTIVE RACING OVERLAY & RECORDING
-  // =========================================================================
   function stopCameraTracks() {
     if (state.mediaStream) {
-      state.mediaStream.getTracks().forEach(function (track) {
-        track.stop();
-      });
+      state.mediaStream.getTracks().forEach(function (track) { track.stop(); });
       state.mediaStream = null;
     }
   }
 
-  async function startCamera(facingMode) {
+  function startCamera(facingMode) {
     stopCameraTracks();
     var video = $("camera-video");
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-    try {
-      var stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: facingMode },
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        },
-        audio: false
-      });
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    }).then(function (stream) {
       state.mediaStream = stream;
       video.srcObject = stream;
-      await video.play();
-    } catch (err) {}
+      return video.play();
+    }).catch(function () {});
   }
 
   function drawRacingOverlay(ctx, w, h) {
@@ -1030,12 +897,12 @@
     if (state.signalLeft && Math.floor(Date.now() / 350) % 2 === 0) {
       ctx.fillStyle = "#00e676";
       ctx.textAlign = "left";
-      ctx.fillText("◀ L", leftInset, topH / 2);
+      ctx.fillText("L", leftInset, topH / 2);
     }
 
     var rightFlags = [];
-    if (state.highBeam) rightFlags.push("≡D");
-    if (state.signalRight && Math.floor(Date.now() / 350) % 2 === 0) rightFlags.push("R ▶");
+    if (state.highBeam) rightFlags.push("HI-BEAM");
+    if (state.signalRight && Math.floor(Date.now() / 350) % 2 === 0) rightFlags.push("R");
     if (rightFlags.length) {
       ctx.fillStyle = state.signalRight ? "#00e676" : "#448aff";
       ctx.textAlign = "right";
@@ -1044,10 +911,10 @@
 
     ctx.fillStyle = "#00e5ff";
     ctx.textAlign = "center";
-    var recTag = state.isRecording ? " ● REC" : "";
+    var recTag = state.isRecording ? " REC" : "";
     var topSummary = isSplit
-      ? t.rideMode + " • " + t.volts.toFixed(1) + "V" + recTag
-      : "VTB MAX • " + t.rideMode + " • " + t.volts.toFixed(1) + "V • " + new Date().toLocaleTimeString() + recTag;
+      ? t.rideMode + " | " + t.volts.toFixed(1) + "V" + recTag
+      : "VTB MAX | " + t.rideMode + " | " + t.volts.toFixed(1) + "V | " + new Date().toLocaleTimeString() + recTag;
     ctx.fillText(topSummary, centerX, topH / 2, safeW - 60);
     ctx.textAlign = "left";
 
@@ -1056,8 +923,8 @@
       { label: "POWER", val: t.kw.toFixed(1) + " kW", color: "#00e5ff" },
       { label: "PACK/PHASE", val: t.battAmps.toFixed(0) + "A/" + t.phaseAmps + "A", color: "#ffab00" },
       { label: "BATTERY", val: t.socPct !== null ? t.socPct + "%" : "--", color: "#00e676" },
-      { label: "CTRL/MOT", val: (t.ctrlTempF || "--") + "°/" + (t.motorTempF || "--") + "°F", color: "#f3f6fc" },
-      { label: "PITCH", val: t.pitchDeg + "°", color: t.wheelieActive ? "#ff1744" : "#8b98b0" }
+      { label: "CTRL/MOT", val: (t.ctrlTempF || "--") + "/" + (t.motorTempF || "--") + "F", color: "#f3f6fc" },
+      { label: "PITCH", val: t.pitchDeg + " deg", color: t.wheelieActive ? "#ff1744" : "#8b98b0" }
     ];
 
     if (isSplit) {
@@ -1070,13 +937,11 @@
       ctx.lineTo(w, y0);
       ctx.stroke();
 
-      var gridCols = 3;
-      var cellW = safeW / gridCols;
+      var cellW = safeW / 3;
       var rowH = barH / 2;
-
       for (var i = 0; i < cols.length; i++) {
-        var r = Math.floor(i / gridCols);
-        var c = i % gridCols;
+        var r = Math.floor(i / 3);
+        var c = i % 3;
         var cx = leftInset + c * cellW + cellW / 2;
         var ry = y0 + r * rowH;
 
@@ -1167,7 +1032,6 @@
       drawRacingOverlay(ctx, canvas.width, canvas.height);
       requestAnimationFrame(frame);
     }
-
     requestAnimationFrame(frame);
   }
 
@@ -1181,28 +1045,26 @@
     ];
     if (typeof MediaRecorder === "undefined") return "";
     for (var i = 0; i < candidates.length; i++) {
-      if (MediaRecorder.isTypeSupported(candidates[i])) {
-        return candidates[i];
-      }
+      if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
     }
     return "";
   }
 
+  function pad2(n) {
+    return n < 10 ? "0" + n : String(n);
+  }
+
   function toggleVideoRecording() {
     if (state.isRecording) {
-      if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
-        state.mediaRecorder.stop();
-      }
+      if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") state.mediaRecorder.stop();
       state.isRecording = false;
       clearInterval(state.recTimerInterval);
       $("btn-record").classList.remove("recording");
-      $("btn-record").textContent = "● REC";
+      $("btn-record").textContent = "REC";
       return;
     }
 
-    if (state.viewMode === "full-map") {
-      setViewMode("split");
-    }
+    if (state.viewMode === "full-map") setViewMode("split");
 
     var canvas = $("hud-canvas");
     if (!canvas.captureStream) {
@@ -1222,9 +1084,7 @@
     }
 
     state.mediaRecorder.ondataavailable = function (ev) {
-      if (ev.data && ev.data.size > 0) {
-        state.recordedChunks.push(ev.data);
-      }
+      if (ev.data && ev.data.size > 0) state.recordedChunks.push(ev.data);
     };
 
     state.mediaRecorder.onstop = function () {
@@ -1236,28 +1096,21 @@
       a.href = url;
       a.download = "vtb-racing-hud-" + Date.now() + "." + ext;
       a.click();
-      setTimeout(function () {
-        URL.revokeObjectURL(url);
-      }, 4000);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
     };
 
     state.mediaRecorder.start(500);
     state.isRecording = true;
     state.recStartTime = Date.now();
     $("btn-record").classList.add("recording");
-    $("btn-record").textContent = "■ 00:00";
+    $("btn-record").textContent = "00:00";
 
     state.recTimerInterval = setInterval(function () {
       var secs = Math.floor((Date.now() - state.recStartTime) / 1000);
-      var mm = String(Math.floor(secs / 60)).padStart(2, "0");
-      var ss = String(secs % 60).padStart(2, "0");
-      $("btn-record").textContent = "■ " + mm + ":" + ss;
+      $("btn-record").textContent = pad2(Math.floor(secs / 60)) + ":" + pad2(secs % 60);
     }, 500);
   }
 
-  // =========================================================================
-  // VIEW MODES, INDICATORS & UI BINDINGS
-  // =========================================================================
   function setViewMode(mode) {
     state.viewMode = mode;
     document.body.classList.remove("mode-full-map", "mode-full-cam", "mode-split");
@@ -1271,7 +1124,6 @@
     if ((mode === "full-cam" || mode === "split") && !state.mediaStream) {
       startCamera(state.camFacing);
     }
-
     setTimeout(refreshActiveMapSize, 80);
   }
 
@@ -1333,37 +1185,28 @@
     $("settings-backdrop").addEventListener("click", closeSettings);
 
     var tabBtns = document.querySelectorAll(".tab-btn");
-    tabBtns.forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        tabBtns.forEach(function (b) {
-          b.classList.remove("active");
+    for (var ti = 0; ti < tabBtns.length; ti++) {
+      (function (btn) {
+        btn.addEventListener("click", function () {
+          for (var j = 0; j < tabBtns.length; j++) tabBtns[j].classList.remove("active");
+          var panels = document.querySelectorAll(".tab-panel");
+          for (var k = 0; k < panels.length; k++) panels[k].classList.remove("active");
+          btn.classList.add("active");
+          $(btn.getAttribute("data-tab")).classList.add("active");
         });
-        document.querySelectorAll(".tab-panel").forEach(function (p) {
-          p.classList.remove("active");
-        });
-        btn.classList.add("active");
-        $(btn.getAttribute("data-tab")).classList.add("active");
-      });
-    });
+      })(tabBtns[ti]);
+    }
 
-    $("btn-connect-ctrl").addEventListener("click", function () {
-      connectBleRole("ctrl");
-    });
-    $("btn-connect-bms").addEventListener("click", function () {
-      connectBleRole("bms");
-    });
+    $("btn-connect-ctrl").addEventListener("click", function () { connectBleRole("ctrl"); });
+    $("btn-connect-bms").addEventListener("click", function () { connectBleRole("bms"); });
     $("btn-demo-mode").addEventListener("click", toggleDemoMode);
 
     var gearInputs = [
-      "cfg-pole-pairs",
-      "cfg-primary-ratio",
-      "cfg-front-sprocket",
-      "cfg-rear-sprocket",
-      "cfg-tire-diam",
-      "cfg-units"
+      "cfg-pole-pairs", "cfg-primary-ratio", "cfg-front-sprocket",
+      "cfg-rear-sprocket", "cfg-tire-diam", "cfg-units"
     ];
-    gearInputs.forEach(function (id) {
-      $(id).addEventListener("change", function () {
+    for (var gi = 0; gi < gearInputs.length; gi++) {
+      $(gearInputs[gi]).addEventListener("change", function () {
         state.config.polePairs = Number($("cfg-pole-pairs").value) || 4;
         state.config.primaryRatio = Number($("cfg-primary-ratio").value) || 2.18;
         state.config.frontSprocket = Number($("cfg-front-sprocket").value) || 13;
@@ -1373,7 +1216,7 @@
         saveState();
         updateGearingBanner();
       });
-    });
+    }
 
     $("btn-apply-map").addEventListener("click", function () {
       state.config.mapStyle = $("cfg-map-style").value;
@@ -1408,8 +1251,7 @@
     $("btn-send-hex").addEventListener("click", sendInjectedHex);
 
     $("btn-copy-log").addEventListener("click", function () {
-      var text = state.hexLogLines.join("
-") || "No BLE packets logged yet.";
+      var text = state.hexLogLines.join("\n") || "No BLE packets logged yet.";
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(function () {
           alert("Copied full BLE hex log to clipboard.");
