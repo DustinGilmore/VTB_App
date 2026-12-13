@@ -8,7 +8,7 @@
 
 :root {
   --bg: #090b10;
-  --panel: rgba(11, 15, 24, 0.84);
+  --panel: rgba(9, 13, 21, 0.88);
   --panel-solid: #101520;
   --border: rgba(255, 255, 255, 0.16);
   --text: #f3f6fc;
@@ -18,10 +18,10 @@
   --amber: #ffab00;
   --blue: #2979ff;
   --red: #ff1744;
-  --safe-l: max(env(safe-area-inset-left, 10px), 10px);
-  --safe-r: max(env(safe-area-inset-right, 10px), 10px);
-  --safe-t: max(env(safe-area-inset-top, 8px), 8px);
-  --safe-b: max(env(safe-area-inset-bottom, 8px), 8px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
 }
 
 html, body {
@@ -116,7 +116,8 @@ body.mode-split .map-pane {
   border-right: 2px solid rgba(0, 229, 255, 0.35);
 }
 
-#map {
+#map,
+#google-map {
   width: 100%;
   height: 100%;
   background: #0b0e14;
@@ -138,33 +139,38 @@ body.mode-split .map-pane {
   background: #070a0f;
 }
 
-/* =========================================================================
-   FLOATING SIDE RAILS (ALL CONTROLS & TELEMETRY ON LEFT & RIGHT EDGES ONLY)
-   ========================================================================= */
 .hud-side-rail {
   position: fixed;
-  top: var(--safe-t);
-  bottom: var(--safe-b);
+  top: 0;
+  bottom: 0;
   z-index: 650;
-  width: 78px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: 6px;
-  border-radius: 16px;
+  padding-top: max(var(--safe-t), 6px);
+  padding-bottom: max(var(--safe-b), 6px);
   background: var(--panel);
-  border: 1px solid var(--border);
   backdrop-filter: blur(10px);
   pointer-events: auto;
 }
 
 .hud-rail-left {
-  left: var(--safe-l);
+  left: 0;
+  width: calc(74px + var(--safe-l));
+  padding-left: max(var(--safe-l), 6px);
+  padding-right: 6px;
+  border-right: 1px solid var(--border);
+  border-radius: 0 14px 14px 0;
 }
 
 .hud-rail-right {
-  right: var(--safe-r);
+  right: 0;
+  width: calc(74px + var(--safe-r));
+  padding-left: 6px;
+  padding-right: max(var(--safe-r), 6px);
+  border-left: 1px solid var(--border);
+  border-radius: 14px 0 0 14px;
 }
 
 .rail-top-row {
@@ -185,7 +191,7 @@ body.mode-split .map-pane {
 .tab-btn {
   cursor: pointer;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.07);
   color: var(--text);
   font-weight: 800;
   transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
@@ -199,7 +205,7 @@ body.mode-split .map-pane {
 .rail-btn {
   width: 100%;
   height: 36px;
-  border-radius: 10px;
+  border-radius: 9px;
   font-size: 11px;
   letter-spacing: 0.04em;
   display: flex;
@@ -289,9 +295,6 @@ body.mode-split .map-pane {
   letter-spacing: 0.06em;
 }
 
-/* =========================================================================
-   SETTINGS DRAWER & CONTROLS
-   ========================================================================= */
 .drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -560,6 +563,7 @@ select {
   user-select: text;
 }
 
-.leaflet-control-attribution {
+.leaflet-control-attribution,
+.gm-style-cc {
   display: none !important;
 }

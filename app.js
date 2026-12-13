@@ -1,10 +1,10 @@
 (function () {
   "use strict";
 
-  var STORAGE_KEY = "vtb_pegasus_hud_v1";
+  var STORAGE_KEY = "vtb_pegasus_hud_v2";
 
   var state = {
-    viewMode: "full-map", // "full-map" | "full-cam" | "split"
+    viewMode: "full-map", // "full-map" | "split" | "full-cam"
     camFacing: "environment", // "environment" | "user"
     signalLeft: false,
     signalRight: false,
@@ -45,7 +45,7 @@
       bmsCycles: null
     },
 
-    // Gearing & Bike Configuration (Surron Ultra Bee + Ryuga 81kW default)
+    // Gearing & Map Configuration
     config: {
       polePairs: 4,
       primaryRatio: 2.18,
@@ -53,7 +53,7 @@
       rearSprocket: 48,
       tireDiamIn: 24.5,
       units: "mph", // "mph" | "kmh"
-      mapStyle: "dark", // "dark" | "satellite" | "street" | "custom"
+      mapStyle: "dark",
       mapApiKey: "",
       mapCustomUrl: ""
     },
@@ -75,10 +75,28 @@
     recTimerInterval: null
   };
 
-  var map = null;
+  // Map engines (Leaflet + native Google Maps JS API)
+  var leafletMap = null;
   var activeTileLayer = null;
-  var routePolyline = null;
-  var bikeMarker = null;
+  var leafletPolyline = null;
+  var leafletMarker = null;
+
+  var googleMap = null;
+  var googlePolyline = null;
+  var googleMarker = null;
+  var googleScriptLoadedKey = "";
+  var usingGoogleEngine = false;
+
+  var GOOGLE_DARK_STYLES = [
+    { elementType: "geometry", stylers: [{ color: "#0d111a" }] },
+    { elementType: "labels.text.stroke", stylers: [{ color: "#0d111a" }] },
+    { elementType: "labels.text.fill", stylers: [{ color: "#74839c" }] },
+    { featureType: "road", elementType: "geometry", stylers: [{ color: "#1c2536" }] },
+    { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#111722" }] },
+    { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#263652" }] },
+    { featureType: "water", elementType: "geometry", stylers: [{ color: "#070b12" }] },
+    { featureType: "poi", elementType: "labels", stylers: [{ visibility: "off" }] }
+  ];
 
   function $(id) {
     return document.getElementById(id);
@@ -98,9 +116,7 @@
       if (Array.isArray(parsed.routeCoords)) {
         state.routeCoords = parsed.routeCoords;
       }
-    } catch (e) {
-      // Ignore storage errors in private browsing
-    }
+    } catch (e) {}
   }
 
   function saveState() {
@@ -113,9 +129,7 @@
           routeCoords: state.routeCoords.slice(-2500)
         })
       );
-    } catch (e) {
-      // Ignore quota errors
-    }
+    } catch (e) {}
   }
 
   // =========================================================================
@@ -137,8 +151,7 @@
     var finalRatio = getFinalDriveRatio();
     var wheelRpm = motorMechanicalRpm / finalRatio;
     var circMeters = getTireCircumferenceMeters();
-    var metersPerMin = wheelRpm * circMeters;
-    var metersPerHour = metersPerMin * 60;
+    var metersPerHour = wheelRpm * circMeters * 60;
     return metersPerHour / 1609.344;
   }
 
@@ -168,7 +181,6 @@
   // 26S PEGASUS VOLTAGE -> SOC CURVE & VTB-FOC 61-BYTE PARSER
   // =========================================================================
   function estimate26sSoc(volts) {
-    // 26S Li-ion pack (3.00V empty = 78.0V, 4.20V full = 109.2V; 106.2V = 92%)
     if (volts <= 78.0) return 0;
     if (volts >= 109.2) return 100;
     var pct = ((volts - 78.0) / (109.2 - 78.0)) * 100;
@@ -207,28 +219,22 @@
 
     if (len < 61) return;
 
-    // Checksum verification on byte 56 (sum of bytes 0..55 & 0xFF)
     var sum = 0;
     for (var i = 0; i < 56; i++) {
       sum = (sum + bytes[i]) & 0xff;
     }
-    if (sum !== bytes[56]) {
-      return; // Drop corrupt frame silently
-    }
+    if (sum !== bytes[56]) return;
 
-    // Pack voltage (0.1V units, uint16 BE at bytes 8-9 or 10-11 fallback)
     var rawVolts = (bytes[8] << 8) | bytes[9];
     if (rawVolts < 400 || rawVolts > 1300) {
       rawVolts = (bytes[10] << 8) | bytes[11];
     }
     var volts = rawVolts / 10.0;
 
-    // Live current & electrical RPM at bytes 16-19
     var rawBattAmps = dataView.getInt16(16, false) / 10.0;
     var rawERpm = dataView.getUint16(18, false);
     var phaseAmps = dataView.getInt16(20, false);
 
-    // Idle jitter clamping
     if (Math.abs(rawBattAmps) < 0.8 && rawERpm < 25) {
       rawBattAmps = 0.0;
       phaseAmps = 0;
@@ -237,14 +243,12 @@
     var polePairs = Math.max(1, Number(state.config.polePairs) || 4);
     var mechRpm = Math.round(rawERpm / polePairs);
 
-    // Pitch / Wheelie angle at bytes 38-39 & status byte 6 bit 5 / byte 7
     var pitchDeg = dataView.getInt16(38, false);
     if (Math.abs(pitchDeg) > 180) {
       pitchDeg = Math.round(pitchDeg / 10);
     }
     var wheelieActive = Boolean((bytes[6] & 0x20) || bytes[7] === 1);
 
-    // Ride mode on byte 46
     var modeMap = {
       0: "EASYGO",
       1: "ECO",
@@ -254,7 +258,6 @@
     };
     var rideMode = modeMap[bytes[46]] || "MODE " + bytes[46];
 
-    // Controller (byte 48) and Motor (byte 50) temperatures with -66C offset
     var ctrlTempC = bytes[48] - 66;
     var motorTempC = bytes[50] - 66;
 
@@ -271,7 +274,6 @@
     t.ctrlTempF = cToF(ctrlTempC);
     t.motorTempF = cToF(motorTempC);
 
-    // Prefer direct Pegasus BMS SoC if connected; otherwise use calibrated 26S voltage curve
     if (t.bmsConnected && typeof t.bmsSocPct === "number") {
       t.socPct = t.bmsSocPct;
     } else {
@@ -290,7 +292,6 @@
     var t = state.telemetry;
     t.bmsConnected = true;
 
-    // Support standard JBD/Xiaoxiang 0xDD 0x03 basic info frame
     if (len >= 24 && bytes[0] === 0xdd && bytes[1] === 0x03) {
       var packVolts = ((bytes[4] << 8) | bytes[5]) / 100.0;
       var packCurrent = dataView.getInt16(6, false) / 100.0;
@@ -311,7 +312,6 @@
         }
       }
     } else if (len >= 6) {
-      // Generic fallback scan for valid SoC byte if custom Pegasus frame
       for (var i = 2; i < Math.min(len, 28); i++) {
         if (bytes[i] > 0 && bytes[i] <= 100 && bytes[0] === 0x55) {
           t.bmsSocPct = bytes[i];
@@ -356,7 +356,6 @@
     $("hud-trip").textContent = dispTrip.toFixed(1);
     $("hud-trip-unit").textContent = isKmh ? "KM" : "MI";
 
-    // Drawer full stats
     $("val-volts").textContent = t.volts.toFixed(1) + " V";
     $("val-batt-amps").textContent = t.battAmps.toFixed(1) + " A";
     $("val-phase-amps").textContent = Math.round(t.phaseAmps) + " A";
@@ -504,7 +503,7 @@
   }
 
   // =========================================================================
-  // BENCH DEMO MODE (OUT-OF-THE-BOX TESTING)
+  // BENCH DEMO MODE
   // =========================================================================
   function toggleDemoMode() {
     if (state.demoActive) {
@@ -528,7 +527,7 @@
 
     state.demoTimer = setInterval(function () {
       state.demoTick += 1;
-      var wave = (Math.sin(state.demoTick * 0.14) + 1) / 2; // 0..1
+      var wave = (Math.sin(state.demoTick * 0.14) + 1) / 2;
       var rpm = Math.round(1200 + wave * 7400);
       var volts = 106.2 - wave * 2.4;
       var battAmps = Math.round((18 + wave * 265) * 10) / 10;
@@ -559,13 +558,35 @@
   }
 
   // =========================================================================
-  // LEAFLET MAP & GPS ROUTE TRACKER
+  // MULTI-PROVIDER MAPS API (GOOGLE MAPS JS API + MAPBOX + STADIA + LEAFLET)
   // =========================================================================
   function getTileConfig() {
     var style = state.config.mapStyle;
     var key = (state.config.mapApiKey || "").trim();
     var customUrl = (state.config.mapCustomUrl || "").trim();
 
+    if (style === "mapbox-dark") {
+      return {
+        url: "https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/512/{z}/{x}/{y}@2x?access_token=" + encodeURIComponent(key),
+        maxZoom: 20,
+        tileSize: 512,
+        zoomOffset: -1
+      };
+    }
+    if (style === "mapbox-sat") {
+      return {
+        url: "https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/512/{z}/{x}/{y}@2x?access_token=" + encodeURIComponent(key),
+        maxZoom: 20,
+        tileSize: 512,
+        zoomOffset: -1
+      };
+    }
+    if (style === "stadia-dark") {
+      return {
+        url: "https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=" + encodeURIComponent(key),
+        maxZoom: 20
+      };
+    }
     if (style === "custom" && customUrl) {
       return {
         url: customUrl.replace("{apikey}", encodeURIComponent(key)),
@@ -584,53 +605,171 @@
         maxZoom: 19
       };
     }
-    // Default Dark Tactical (CartoDB Dark Matter)
     return {
       url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
       maxZoom: 20
     };
   }
 
-  function applyMapLayer() {
-    if (!map) return;
+  function loadGoogleMapsSdk(apiKey) {
+    return new Promise(function (resolve, reject) {
+      if (window.google && window.google.maps && googleScriptLoadedKey === apiKey) {
+        resolve();
+        return;
+      }
+      var existing = document.getElementById("gmaps-sdk-script");
+      if (existing) existing.remove();
+
+      var cbName = "__vtbGmapsReady_" + Date.now();
+      window[cbName] = function () {
+        googleScriptLoadedKey = apiKey;
+        delete window[cbName];
+        resolve();
+      };
+
+      var s = document.createElement("script");
+      s.id = "gmaps-sdk-script";
+      s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(apiKey) + "&callback=" + cbName;
+      s.async = true;
+      s.onerror = function () {
+        reject(new Error("Failed to load Google Maps API script. Verify your API key."));
+      };
+      document.head.appendChild(s);
+    });
+  }
+
+  async function initOrUpdateGoogleMap(isHybrid) {
+    var key = (state.config.mapApiKey || "").trim();
+    if (!key) {
+      alert("Enter your Google Maps API Key in the Maps API Key field first.");
+      return false;
+    }
+
+    try {
+      await loadGoogleMapsSdk(key);
+    } catch (e) {
+      alert(e.message);
+      return false;
+    }
+
+    usingGoogleEngine = true;
+    $("map").classList.add("hidden");
+    $("google-map").classList.remove("hidden");
+
+    var startCenter = state.routeCoords.length
+      ? { lat: state.routeCoords[state.routeCoords.length - 1][0], lng: state.routeCoords[state.routeCoords.length - 1][1] }
+      : { lat: 38.2431, lng: -93.3824 };
+
+    var mapOpts = {
+      center: startCenter,
+      zoom: 16,
+      disableDefaultUI: true,
+      mapTypeId: isHybrid ? "hybrid" : "roadmap",
+      styles: isHybrid ? [] : GOOGLE_DARK_STYLES
+    };
+
+    if (!googleMap) {
+      googleMap = new window.google.maps.Map($("google-map"), mapOpts);
+      googlePolyline = new window.google.maps.Polyline({
+        path: state.routeCoords.map(function (c) { return { lat: c[0], lng: c[1] }; }),
+        geodesic: true,
+        strokeColor: "#00e5ff",
+        strokeOpacity: 0.95,
+        strokeWeight: 5,
+        map: googleMap
+      });
+      googleMarker = new window.google.maps.Marker({
+        position: startCenter,
+        map: googleMap,
+        icon: {
+          path: window.google.maps.SymbolPath.CIRCLE,
+          scale: 8,
+          fillColor: "#00e676",
+          fillOpacity: 1,
+          strokeColor: "#ffffff",
+          strokeWeight: 2
+        }
+      });
+    } else {
+      googleMap.setOptions(mapOpts);
+    }
+    return true;
+  }
+
+  async function applyMapLayer() {
+    var style = state.config.mapStyle;
+    var key = (state.config.mapApiKey || "").trim();
+
+    if (style === "google-dark" || style === "google-hybrid") {
+      await initOrUpdateGoogleMap(style === "google-hybrid");
+      return;
+    }
+
+    if ((style === "mapbox-dark" || style === "mapbox-sat" || style === "stadia-dark") && !key) {
+      alert("Enter your " + style.split("-")[0].toUpperCase() + " API key first.");
+      return;
+    }
+
+    usingGoogleEngine = false;
+    $("google-map").classList.add("hidden");
+    $("map").classList.remove("hidden");
+
+    if (!leafletMap) return;
     if (activeTileLayer) {
-      map.removeLayer(activeTileLayer);
+      leafletMap.removeLayer(activeTileLayer);
     }
     var cfg = getTileConfig();
-    activeTileLayer = L.tileLayer(cfg.url, {
-      maxZoom: cfg.maxZoom
-    }).addTo(map);
+    var layerOpts = { maxZoom: cfg.maxZoom };
+    if (cfg.tileSize) {
+      layerOpts.tileSize = cfg.tileSize;
+      layerOpts.zoomOffset = cfg.zoomOffset || 0;
+    }
+    activeTileLayer = L.tileLayer(cfg.url, layerOpts).addTo(leafletMap);
+    setTimeout(function () {
+      leafletMap.invalidateSize();
+    }, 60);
+  }
+
+  function refreshActiveMapSize() {
+    if (usingGoogleEngine && googleMap && window.google) {
+      window.google.maps.event.trigger(googleMap, "resize");
+      if (state.lastGpsLatLng) {
+        googleMap.panTo({ lat: state.lastGpsLatLng[0], lng: state.lastGpsLatLng[1] });
+      }
+    } else if (leafletMap) {
+      leafletMap.invalidateSize();
+    }
   }
 
   function initMap() {
-    if (typeof L === "undefined") return;
-    var startCenter = state.routeCoords.length
-      ? state.routeCoords[state.routeCoords.length - 1]
-      : [38.2431, -93.3824]; // Warsaw, MO default
+    if (typeof L !== "undefined") {
+      var startCenter = state.routeCoords.length
+        ? state.routeCoords[state.routeCoords.length - 1]
+        : [38.2431, -93.3824];
 
-    map = L.map("map", {
-      center: startCenter,
-      zoom: 15,
-      zoomControl: false,
-      attributionControl: false
-    });
+      leafletMap = L.map("map", {
+        center: startCenter,
+        zoom: 15,
+        zoomControl: false,
+        attributionControl: false
+      });
+
+      leafletPolyline = L.polyline(state.routeCoords, {
+        color: "#00e5ff",
+        weight: 5,
+        opacity: 0.95
+      }).addTo(leafletMap);
+
+      leafletMarker = L.circleMarker(startCenter, {
+        radius: 8,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#00e676",
+        fillOpacity: 1
+      }).addTo(leafletMap);
+    }
 
     applyMapLayer();
-
-    routePolyline = L.polyline(state.routeCoords, {
-      color: "#00e5ff",
-      weight: 5,
-      opacity: 0.9
-    }).addTo(map);
-
-    bikeMarker = L.circleMarker(startCenter, {
-      radius: 8,
-      color: "#ffffff",
-      weight: 2,
-      fillColor: "#00e676",
-      fillOpacity: 1
-    }).addTo(map);
-
     startGpsWatch();
   }
 
@@ -645,6 +784,23 @@
         Math.sin(dLon / 2) *
         Math.sin(dLon / 2);
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function syncRouteToMaps(ll) {
+    if (leafletMarker) leafletMarker.setLatLng(ll);
+    if (leafletMap && !usingGoogleEngine) leafletMap.panTo(ll, { animate: true });
+    if (leafletPolyline) leafletPolyline.setLatLngs(state.routeCoords);
+
+    if (googleMap && googleMarker && googlePolyline) {
+      var gPt = { lat: ll[0], lng: ll[1] };
+      googleMarker.setPosition(gPt);
+      if (usingGoogleEngine) googleMap.panTo(gPt);
+      googlePolyline.setPath(
+        state.routeCoords.map(function (c) {
+          return { lat: c[0], lng: c[1] };
+        })
+      );
+    }
   }
 
   function startGpsWatch() {
@@ -662,10 +818,6 @@
         var lng = pos.coords.longitude;
         var ll = [lat, lng];
 
-        if (bikeMarker) bikeMarker.setLatLng(ll);
-        if (map) map.panTo(ll, { animate: true });
-
-        // Fallback speed from GPS if controller isn't streaming RPM
         if (!state.ctrlNotifyChar && !state.demoActive && typeof pos.coords.speed === "number" && pos.coords.speed >= 0) {
           state.telemetry.speedMph = pos.coords.speed * 2.23694;
           renderTelemetry();
@@ -680,15 +832,15 @@
                 renderTelemetry();
               }
               state.routeCoords.push(ll);
-              if (routePolyline) routePolyline.setLatLngs(state.routeCoords);
               saveState();
             }
           } else {
             state.routeCoords.push(ll);
-            if (routePolyline) routePolyline.setLatLngs(state.routeCoords);
           }
           state.lastGpsLatLng = ll;
         }
+
+        syncRouteToMaps(ll);
       },
       function () {
         $("pill-gps").textContent = "GPS: OFF";
@@ -746,9 +898,7 @@
   async function startCamera(facingMode) {
     stopCameraTracks();
     var video = $("camera-video");
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      return;
-    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
     try {
       var stream = await navigator.mediaDevices.getUserMedia({
         video: {
@@ -761,9 +911,7 @@
       state.mediaStream = stream;
       video.srcObject = stream;
       await video.play();
-    } catch (err) {
-      // Canvas still renders racing overlay cleanly if camera permission is denied
-    }
+    } catch (err) {}
   }
 
   function drawRacingOverlay(ctx, w, h) {
@@ -772,49 +920,55 @@
     var speedVal = Math.round(isKmh ? t.speedMph * 1.60934 : t.speedMph);
     var speedUnit = isKmh ? "KM/H" : "MPH";
 
-    // Top racing telemetry ribbon
+    // Top racing telemetry ribbon (clear of side rails)
     ctx.fillStyle = "rgba(7, 10, 16, 0.72)";
-    ctx.fillRect(0, 0, w, 44);
+    ctx.fillRect(0, 0, w, 38);
     ctx.strokeStyle = "rgba(0, 229, 255, 0.45)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(0, 44);
-    ctx.lineTo(w, 44);
+    ctx.moveTo(0, 38);
+    ctx.lineTo(w, 38);
     ctx.stroke();
 
-    ctx.font = "800 13px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.font = "800 12px -apple-system, BlinkMacSystemFont, sans-serif";
     ctx.textBaseline = "middle";
 
-    // Turn signals & High beam burned into recording
     if (state.signalLeft && Math.floor(Date.now() / 350) % 2 === 0) {
       ctx.fillStyle = "#00e676";
-      ctx.fillText("◀ LEFT", 14, 22);
+      ctx.fillText("◀ LEFT", 86, 19);
     }
     if (state.highBeam) {
       ctx.fillStyle = "#448aff";
-      ctx.fillText("≡D HI-BEAM", 92, 22);
+      ctx.fillText("≡D HI-BEAM", 154, 19);
     }
     if (state.signalRight && Math.floor(Date.now() / 350) % 2 === 0) {
       ctx.fillStyle = "#00e676";
-      ctx.fillText("RIGHT ▶", w - 78, 22);
+      ctx.textAlign = "right";
+      ctx.fillText("RIGHT ▶", w - 86, 19);
+      ctx.textAlign = "left";
     }
 
-    // Center mode & timestamp
     ctx.fillStyle = "#00e5ff";
+    var recTag = state.isRecording ? " ● REC" : "";
     var headerText =
       "VTB MAX • " +
       t.rideMode +
       " • " +
       t.volts.toFixed(1) +
       "V • " +
-      new Date().toLocaleTimeString();
+      new Date().toLocaleTimeString() +
+      recTag;
     ctx.textAlign = "center";
-    ctx.fillText(headerText, w / 2, 22);
+    ctx.fillText(headerText, w / 2, 19);
     ctx.textAlign = "left";
 
-    // Bottom racing telemetry bar
-    var barH = 68;
+    // Bottom racing telemetry bar (inset inside side rails)
+    var barH = 60;
     var y0 = h - barH;
+    var leftPad = state.viewMode === "full-cam" ? 80 : 6;
+    var rightPad = state.viewMode === "full-cam" ? 80 : 6;
+    var innerW = Math.max(200, w - leftPad - rightPad);
+
     ctx.fillStyle = "rgba(7, 10, 16, 0.78)";
     ctx.fillRect(0, y0, w, barH);
     ctx.beginPath();
@@ -826,22 +980,22 @@
       { label: speedUnit, val: String(speedVal), color: "#ffffff" },
       { label: "POWER", val: t.kw.toFixed(1) + " kW", color: "#00e5ff" },
       { label: "PACK / PHASE", val: t.battAmps.toFixed(0) + "A / " + t.phaseAmps + "A", color: "#ffab00" },
-      { label: "BATTERY", val: (t.socPct !== null ? t.socPct + "%" : "--"), color: "#00e676" },
+      { label: "BATTERY", val: t.socPct !== null ? t.socPct + "%" : "--", color: "#00e676" },
       { label: "CTRL / MOT", val: (t.ctrlTempF || "--") + "° / " + (t.motorTempF || "--") + "°F", color: "#f3f6fc" },
       { label: "PITCH", val: t.pitchDeg + "°", color: t.wheelieActive ? "#ff1744" : "#8b98b0" }
     ];
 
-    var colW = w / cols.length;
+    var colW = innerW / cols.length;
     for (var i = 0; i < cols.length; i++) {
-      var cx = colW * i + colW / 2;
+      var cx = leftPad + colW * i + colW / 2;
       ctx.textAlign = "center";
       ctx.fillStyle = "#8b98b0";
-      ctx.font = "700 10px -apple-system, BlinkMacSystemFont, sans-serif";
-      ctx.fillText(cols[i].label, cx, y0 + 20);
+      ctx.font = "700 9px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(cols[i].label, cx, y0 + 18);
 
       ctx.fillStyle = cols[i].color;
-      ctx.font = "900 18px -apple-system, BlinkMacSystemFont, sans-serif";
-      ctx.fillText(cols[i].val, cx, y0 + 46);
+      ctx.font = "900 16px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(cols[i].val, cx, y0 + 42);
     }
     ctx.textAlign = "left";
   }
@@ -918,13 +1072,11 @@
       }
       state.isRecording = false;
       clearInterval(state.recTimerInterval);
-      $("rec-badge").classList.add("hidden");
       $("btn-record").classList.remove("recording");
       $("btn-record").textContent = "● REC";
       return;
     }
 
-    // Ensure camera pane is visible so canvas renders actively
     if (state.viewMode === "full-map") {
       setViewMode("split");
     }
@@ -969,15 +1121,14 @@
     state.mediaRecorder.start(500);
     state.isRecording = true;
     state.recStartTime = Date.now();
-    $("rec-badge").classList.remove("hidden");
     $("btn-record").classList.add("recording");
-    $("btn-record").textContent = "■ STOP";
+    $("btn-record").textContent = "■ 00:00";
 
     state.recTimerInterval = setInterval(function () {
       var secs = Math.floor((Date.now() - state.recStartTime) / 1000);
       var mm = String(Math.floor(secs / 60)).padStart(2, "0");
       var ss = String(secs % 60).padStart(2, "0");
-      $("rec-timer").textContent = mm + ":" + ss;
+      $("btn-record").textContent = "■ " + mm + ":" + ss;
     }, 500);
   }
 
@@ -989,20 +1140,16 @@
     document.body.classList.remove("mode-full-map", "mode-full-cam", "mode-split");
     document.body.classList.add("mode-" + mode);
 
-    var label = "VIEW: FULL MAP";
-    if (mode === "full-cam") label = "VIEW: FULL CAM";
-    if (mode === "split") label = "VIEW: SPLIT";
+    var label = "MAP";
+    if (mode === "split") label = "SPLIT";
+    if (mode === "full-cam") label = "CAM";
     $("btn-view-mode").textContent = label;
 
     if ((mode === "full-cam" || mode === "split") && !state.mediaStream) {
       startCamera(state.camFacing);
     }
 
-    if (map) {
-      setTimeout(function () {
-        map.invalidateSize();
-      }, 80);
-    }
+    setTimeout(refreshActiveMapSize, 80);
   }
 
   function cycleViewMode() {
@@ -1020,7 +1167,6 @@
   function bindEvents() {
     $("btn-force-landscape").addEventListener("click", lockLandscapeOrientation);
 
-    // Turn Signals & High Beam
     $("btn-signal-left").addEventListener("click", function () {
       state.signalLeft = !state.signalLeft;
       if (state.signalLeft) state.signalRight = false;
@@ -1040,18 +1186,16 @@
       $("btn-high-beam").classList.toggle("active", state.highBeam);
     });
 
-    // Bottom Dock
     $("btn-view-mode").addEventListener("click", cycleViewMode);
 
     $("btn-cam-lens").addEventListener("click", function () {
       state.camFacing = state.camFacing === "environment" ? "user" : "environment";
-      $("btn-cam-lens").textContent = state.camFacing === "environment" ? "CAM: REAR" : "CAM: FRONT";
+      $("btn-cam-lens").textContent = state.camFacing === "environment" ? "REAR" : "FRONT";
       startCamera(state.camFacing);
     });
 
     $("btn-record").addEventListener("click", toggleVideoRecording);
 
-    // Settings Drawer
     $("btn-settings").addEventListener("click", function () {
       $("settings-backdrop").classList.remove("hidden");
       $("settings-drawer").classList.remove("hidden");
@@ -1065,7 +1209,6 @@
     $("btn-close-settings").addEventListener("click", closeSettings);
     $("settings-backdrop").addEventListener("click", closeSettings);
 
-    // Drawer Tabs
     var tabBtns = document.querySelectorAll(".tab-btn");
     tabBtns.forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -1080,7 +1223,6 @@
       });
     });
 
-    // BLE & Demo
     $("btn-connect-ctrl").addEventListener("click", function () {
       connectBleRole("ctrl");
     });
@@ -1089,7 +1231,6 @@
     });
     $("btn-demo-mode").addEventListener("click", toggleDemoMode);
 
-    // Gearing & Map Config
     var gearInputs = [
       "cfg-pole-pairs",
       "cfg-primary-ratio",
@@ -1128,14 +1269,14 @@
       state.tripMiles = 0.0;
       state.routeCoords = [];
       state.lastGpsLatLng = null;
-      if (routePolyline) routePolyline.setLatLngs([]);
+      if (leafletPolyline) leafletPolyline.setLatLngs([]);
+      if (googlePolyline) googlePolyline.setPath([]);
       saveState();
       renderTelemetry();
     });
 
     $("btn-export-gpx").addEventListener("click", exportGpx);
 
-    // Guarded TX Injector
     $("chk-arm-writes").addEventListener("change", function (ev) {
       state.writesArmed = Boolean(ev.target.checked);
       $("btn-send-hex").disabled = !state.writesArmed;
@@ -1159,9 +1300,7 @@
       $("ble-hex-log").textContent = "Log cleared.";
     });
 
-    window.addEventListener("resize", function () {
-      if (map) map.invalidateSize();
-    });
+    window.addEventListener("resize", refreshActiveMapSize);
   }
 
   // =========================================================================
