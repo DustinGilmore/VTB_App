@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>VTB Pegasus HUD v42</title>
+  <title>VTB Pegasus HUD v43</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -26,36 +26,41 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    html, body {
-      width: 100vw;
-      height: 100vh;
-      height: 100dvh;
-      min-height: -webkit-fill-available;
+    html {
+      width: 100%;
+      height: 100%;
+      background: #070a10;
+    }
+
+    body {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
       overflow: hidden;
       background: #070a10;
       color: var(--text-main);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
     }
 
+    /* Bleed past iOS safe areas on all 4 sides */
     #viewport {
       position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      width: 100vw;
-      height: 100vh;
-      height: 100dvh;
+      top: calc(-1 * env(safe-area-inset-top, 0px));
+      left: calc(-1 * env(safe-area-inset-left, 0px));
+      right: calc(-1 * env(safe-area-inset-right, 0px));
+      bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+      width: calc(100% + env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px));
+      height: calc(100% + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
       z-index: 1;
       background: #070a10;
     }
 
     #map {
       position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
+      inset: 0;
       width: 100%;
       height: 100%;
       background: #0b0f17;
@@ -68,8 +73,7 @@
     #rearCam {
       display: none;
       position: absolute;
-      top: 0;
-      left: 0;
+      inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -413,7 +417,7 @@
   <div id="settingsModal">
     <div class="modal-inner">
       <div class="modal-header">
-        <div class="modal-title">VTB Pegasus HUD v42 &bull; Settings</div>
+        <div class="modal-title">VTB Pegasus HUD v43 &bull; Settings</div>
         <button id="btnCloseSettings" class="pill" type="button">Close</button>
       </div>
 
@@ -472,6 +476,6 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=42"></script>
+  <script src="app.js?v=43"></script>
 </body>
 </html>

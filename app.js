@@ -1,8 +1,8 @@
-/* VTB Pegasus HUD v42 - Edge-to-Edge Fullscreen Map/Cam + Compact Top/Bottom HUD */
+/* VTB Pegasus HUD v43 - True Edge-to-Edge Viewport + visualViewport Sync */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v42";
+  var APP_VERSION = "v43";
   var bleDevice = null;
   var bleServer = null;
   var notifyChars = [];
@@ -84,13 +84,24 @@
     logEl.textContent = "[" + ts + "] " + msg + "\n" + logEl.textContent.slice(0, 5000);
   }
 
-  /* ---------------- MAP INITIALIZATION (PINCH-TO-ZOOM + RESIZE SYNC) ---------------- */
+  /* ---------------- MAP INITIALIZATION + FULL-BLEED VIEWPORT SYNC ---------------- */
   var map = null;
   var streetLayer = null;
   var satLayer = null;
   var riderMarker = null;
 
   function refreshViewportSize() {
+    var vp = byId("viewport");
+    if (vp) {
+      var w = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.screen.width || 0);
+      var h = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
+      if (window.visualViewport) {
+        w = Math.max(w, Math.ceil(window.visualViewport.width));
+        h = Math.max(h, Math.ceil(window.visualViewport.height));
+      }
+      vp.style.width = w + "px";
+      vp.style.height = h + "px";
+    }
     if (map && state.viewMode === "map") {
       map.invalidateSize({ animate: false });
     }
@@ -133,6 +144,7 @@
       state.followGps = false;
     });
 
+    refreshViewportSize();
     setTimeout(refreshViewportSize, 150);
     setTimeout(refreshViewportSize, 600);
   }
@@ -172,6 +184,7 @@
           video.play().catch(function () {});
         }
         if (overlay) overlay.style.display = "none";
+        refreshViewportSize();
         logMsg("Rear camera active.");
       })
       .catch(function (err) {
@@ -811,6 +824,9 @@
     window.addEventListener("orientationchange", function () {
       setTimeout(refreshViewportSize, 200);
     });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", refreshViewportSize);
+    }
   }
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -818,6 +834,6 @@
     initGps();
     bindEvents();
     updateHudUi();
-    logMsg("VTB Pegasus HUD " + APP_VERSION + " initialized (Full Viewport + Map/Cam Toggle).");
+    logMsg("VTB Pegasus HUD " + APP_VERSION + " initialized.");
   });
 })();
