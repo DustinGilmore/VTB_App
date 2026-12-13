@@ -6,12 +6,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="VTB Dash" />
-  <title>Surron VTB Pegasus 96V • Bluefy Fixed</title>
+  <title>Surron VTB Pegasus 96V • v9</title>
   <style>
     :root {
       --bg: #05070b;
-      --glass: rgba(12, 16, 24, 0.82);
-      --border: rgba(255, 255, 255, 0.16);
+      --glass: rgba(12, 16, 24, 0.85);
+      --border: rgba(255, 255, 255, 0.18);
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #00e5ff;
@@ -40,7 +40,6 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
     }
 
-    /* Full-Screen Background Camera */
     .camera-stage {
       position: fixed;
       top: 0; left: 0; right: 0; bottom: 0;
@@ -61,7 +60,6 @@
       transform: scaleX(-1);
     }
 
-    /* Backup Guides Overlay */
     svg#guidesOverlay {
       position: fixed;
       top: 0; left: 0; right: 0; bottom: 0;
@@ -71,7 +69,6 @@
       pointer-events: none;
     }
 
-    /* Interactive HUD Layer */
     .hud-layer {
       position: fixed;
       top: 0; left: 0; right: 0; bottom: 0;
@@ -82,14 +79,13 @@
       padding: calc(env(safe-area-inset-top, 12px) + 6px) 14px calc(env(safe-area-inset-bottom, 14px) + 8px) 14px;
     }
 
-    /* Top Bar: ◀ | HI-BEAM | ▶ | ⚙ */
     .top-bar {
       display: grid;
       grid-template-columns: 1fr 1.4fr 1fr auto;
       gap: 8px;
       align-items: center;
       position: relative;
-      z-index: 15;
+      z-index: 20;
     }
 
     .top-btn {
@@ -106,25 +102,14 @@
       cursor: pointer;
     }
 
-    .top-btn:active {
-      transform: scale(0.96);
-    }
-
-    .top-btn.hibeam-btn {
-      font-size: 13px;
-      letter-spacing: 1px;
-    }
-
-    .top-btn.gear-btn {
-      width: 48px;
-      font-size: 20px;
-    }
+    .top-btn.hibeam-btn { font-size: 13px; letter-spacing: 1px; }
+    .top-btn.gear-btn { width: 48px; font-size: 20px; }
 
     .top-btn.turn-active {
-      background: rgba(245, 158, 11, 0.28);
+      background: rgba(245, 158, 11, 0.32);
       border-color: var(--amber);
       color: var(--amber);
-      box-shadow: 0 0 18px rgba(245, 158, 11, 0.45);
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.5);
       animation: blinkTurn 0.55s infinite;
     }
 
@@ -134,13 +119,12 @@
     }
 
     .top-btn.hibeam-active {
-      background: rgba(56, 189, 248, 0.3);
+      background: rgba(56, 189, 248, 0.32);
       border-color: var(--blue);
       color: #e0f2fe;
       box-shadow: 0 0 18px rgba(56, 189, 248, 0.5);
     }
 
-    /* Sub-status strip */
     .status-pills {
       display: flex;
       justify-content: center;
@@ -148,7 +132,7 @@
       margin-top: 8px;
       flex-wrap: wrap;
       position: relative;
-      z-index: 15;
+      z-index: 20;
     }
 
     .mini-pill {
@@ -166,10 +150,6 @@
       cursor: pointer;
     }
 
-    .mini-pill:active {
-      transform: scale(0.96);
-    }
-
     .ble-dot {
       width: 7px;
       height: 7px;
@@ -181,7 +161,6 @@
       box-shadow: 0 0 8px var(--green);
     }
 
-    /* Center Floating START CAMERA Pill */
     .center-area {
       display: flex;
       flex-direction: column;
@@ -189,11 +168,11 @@
       justify-content: center;
       gap: 10px;
       position: relative;
-      z-index: 15;
+      z-index: 20;
     }
 
     .start-cam-pill {
-      background: rgba(15, 23, 42, 0.9);
+      background: rgba(15, 23, 42, 0.92);
       border: 2px solid var(--accent);
       color: #fff;
       padding: 15px 30px;
@@ -205,28 +184,24 @@
       cursor: pointer;
     }
 
-    .start-cam-pill:active {
-      transform: scale(0.96);
-    }
-
     .cam-status-msg {
       font-size: 11px;
-      color: #cbd5e1;
-      background: rgba(0, 0, 0, 0.72);
-      padding: 5px 12px;
+      color: #e2e8f0;
+      background: rgba(0, 0, 0, 0.78);
+      padding: 6px 12px;
       border-radius: 10px;
-      max-width: 85%;
+      max-width: 88%;
       text-align: center;
+      border: 1px solid rgba(255,255,255,0.12);
     }
 
-    /* Bottom 3-Card HUD Overlay: BATTERY | MPH | TRIP */
     .bottom-hud {
       display: grid;
       grid-template-columns: 1fr 1.25fr 1fr;
       gap: 8px;
       align-items: stretch;
       position: relative;
-      z-index: 15;
+      z-index: 20;
     }
 
     .hud-card {
@@ -242,12 +217,8 @@
       cursor: pointer;
     }
 
-    .hud-card:active {
-      transform: scale(0.97);
-    }
-
     .hud-card.speed-card {
-      border-color: rgba(255, 255, 255, 0.25);
+      border-color: rgba(255, 255, 255, 0.28);
       padding: 10px 6px;
     }
 
@@ -296,11 +267,10 @@
       transition: width 0.25s ease, background-color 0.25s ease;
     }
 
-    /* Slide-Up Settings & Telemetry Drawer (⚙) */
     .drawer-backdrop {
       position: fixed;
       top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0, 0, 0, 0.78);
+      background: rgba(0, 0, 0, 0.8);
       z-index: 50;
       display: flex;
       align-items: flex-end;
@@ -312,7 +282,7 @@
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       background: #0b0f17;
-      border-top: 1px solid rgba(255, 255, 255, 0.2);
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
       border-radius: 22px 22px 0 0;
       padding: 16px 14px calc(env(safe-area-inset-bottom, 16px) + 14px) 14px;
       display: flex;
@@ -325,7 +295,7 @@
       justify-content: space-between;
       align-items: center;
       padding-bottom: 6px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     }
 
     .drawer-title {
@@ -336,7 +306,7 @@
     }
 
     .close-btn {
-      background: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.16);
       border: none;
       color: #fff;
       padding: 8px 14px;
@@ -366,21 +336,9 @@
       justify-content: space-between;
     }
 
-    .seg-5 {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 4px;
-    }
-    .seg-4 {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 5px;
-    }
-    .seg-3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 5px;
-    }
+    .seg-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+    .seg-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .seg-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 
     .seg-btn {
       background: #080b11;
@@ -400,12 +358,7 @@
       color: #fff;
     }
 
-    .telem-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-    }
-
+    .telem-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
     .telem-cell {
       background: #080b11;
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -413,33 +366,11 @@
       padding: 8px 4px;
       text-align: center;
     }
+    .telem-cell .t-lbl { font-size: 9px; color: var(--muted); font-weight: 700; }
+    .telem-cell .t-val { font-size: 14px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
 
-    .telem-cell .t-lbl {
-      font-size: 9px;
-      color: var(--muted);
-      font-weight: 700;
-    }
-    .telem-cell .t-val {
-      font-size: 14px;
-      font-weight: 800;
-      margin-top: 2px;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .gear-inputs {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-    }
-
-    .g-field label {
-      display: block;
-      font-size: 9px;
-      color: var(--muted);
-      font-weight: 700;
-      margin-bottom: 3px;
-    }
-
+    .gear-inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .g-field label { display: block; font-size: 9px; color: var(--muted); font-weight: 700; margin-bottom: 3px; }
     .g-field input {
       width: 100%;
       background: #080b11;
@@ -454,12 +385,7 @@
       user-select: auto;
     }
 
-    .action-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
+    .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .btn-primary {
       background: var(--accent);
       color: #000;
@@ -470,7 +396,6 @@
       font-weight: 900;
       cursor: pointer;
     }
-
     .btn-secondary {
       background: #161e2e;
       color: #fff;
@@ -493,60 +418,48 @@
       word-break: break-word;
     }
 
-    input[type="range"] {
-      width: 100%;
-      accent-color: var(--accent);
-      height: 28px;
-    }
-
+    input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
 
-  <!-- Full-Screen Camera Layer -->
   <div class="camera-stage">
     <video id="camFeed" autoplay playsinline muted webkit-playsinline></video>
   </div>
 
-  <!-- Optional Backup Guides -->
   <svg id="guidesOverlay" class="hidden" viewBox="0 0 100 100" preserveAspectRatio="none">
     <polyline points="20,96 34,60 66,60 80,96" fill="none" stroke="#ef4444" stroke-width="0.7" stroke-dasharray="2.5,2"/>
     <line x1="27" y1="78" x2="73" y2="78" stroke="#f59e0b" stroke-width="0.6"/>
     <line x1="32" y1="64" x2="68" y2="64" stroke="#10b981" stroke-width="0.6"/>
   </svg>
 
-  <!-- Main HUD Overlay -->
   <div class="hud-layer">
-    <!-- Top Bar: ◀ | HI-BEAM | ▶ | ⚙ -->
     <div>
       <div class="top-bar">
-        <button type="button" class="top-btn" id="leftTurnBtn">◀</button>
-        <button type="button" class="top-btn hibeam-btn" id="hiBeamBtn">HI-BEAM</button>
-        <button type="button" class="top-btn" id="rightTurnBtn">▶</button>
-        <button type="button" class="top-btn gear-btn" id="gearBtn">⚙</button>
+        <button type="button" class="top-btn" id="leftTurnBtn" onclick="toggleTurn('left')">◀</button>
+        <button type="button" class="top-btn hibeam-btn" id="hiBeamBtn" onclick="toggleHiBeam()">HI-BEAM</button>
+        <button type="button" class="top-btn" id="rightTurnBtn" onclick="toggleTurn('right')">▶</button>
+        <button type="button" class="top-btn gear-btn" id="gearBtn" onclick="openDrawer()">⚙</button>
       </div>
 
-      <!-- Sub-status strip -->
       <div class="status-pills">
-        <button type="button" class="mini-pill" id="blePillBtn">
+        <button type="button" class="mini-pill" onclick="openDrawer()">
           <span class="ble-dot" id="bleDot"></span>
           <span id="bleStatusTxt">VTB-FOC</span>
         </button>
-        <button type="button" class="mini-pill" id="hudModePill">BOOST • 76kW / 800A</button>
-        <button type="button" class="mini-pill" id="hudRegenPill">REG 1</button>
+        <button type="button" class="mini-pill" id="hudModePill" onclick="cycleMode()">BOOST • 76kW / 800A</button>
+        <button type="button" class="mini-pill" id="hudRegenPill" onclick="cycleRegen()">REG 1</button>
       </div>
     </div>
 
-    <!-- Floating Center START CAMERA Pill -->
     <div class="center-area" id="centerCamBox">
-      <button type="button" class="start-cam-pill" id="startCamBtn">START CAMERA</button>
-      <div class="cam-status-msg hidden" id="camMsg"></div>
+      <button type="button" class="start-cam-pill" onclick="startCamera()">START CAMERA</button>
+      <div class="cam-status-msg" id="camMsg">v9 Ready • Tap START CAMERA or ⚙</div>
     </div>
 
-    <!-- Bottom 3-Card HUD: BATTERY | MPH | TRIP -->
     <div class="bottom-hud">
-      <div class="hud-card" id="battCardBtn">
+      <div class="hud-card" onclick="openDrawer()">
         <div class="card-lbl">BATTERY</div>
         <div class="card-val" id="battPctVal">--%</div>
         <div class="card-sub" id="battVoltSub">96V 26S</div>
@@ -555,12 +468,12 @@
         </div>
       </div>
 
-      <div class="hud-card speed-card" id="speedCardBtn">
+      <div class="hud-card speed-card" onclick="toggleSpeedUnit()">
         <div class="card-val" id="speedVal">0</div>
         <div class="card-sub" id="speedUnitLbl">MPH</div>
       </div>
 
-      <div class="hud-card" id="tripCardBtn">
+      <div class="hud-card" onclick="resetTrip()">
         <div class="card-lbl">TRIP</div>
         <div class="card-val" id="tripVal">0.0</div>
         <div class="card-sub" id="tripUnitLbl">MI</div>
@@ -568,56 +481,51 @@
     </div>
   </div>
 
-  <!-- Settings & Telemetry Drawer (⚙) -->
-  <div class="drawer-backdrop hidden" id="drawerBackdrop">
+  <div class="drawer-backdrop hidden" id="drawerBackdrop" onclick="if(event.target===this) closeDrawer()">
     <div class="settings-drawer">
       <div class="drawer-hdr">
-        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600</div>
-        <button type="button" class="close-btn" id="closeDrawerBtn">DONE</button>
+        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600 (v9)</div>
+        <button type="button" class="close-btn" onclick="closeDrawer()">DONE</button>
       </div>
 
-      <!-- Bluetooth & Demo Mode -->
       <div class="action-row">
-        <button type="button" class="btn-primary" id="connectBtn">Connect VTB-FOC BLE</button>
-        <button type="button" class="btn-secondary" id="demoBtn">Demo Sim: OFF</button>
+        <button type="button" class="btn-primary" id="connectBtn" onclick="connectVTB()">Connect VTB-FOC BLE</button>
+        <button type="button" class="btn-secondary" id="demoBtn" onclick="toggleDemo()">Demo Sim: OFF</button>
       </div>
 
-      <div class="diag-log" id="diagLog">Bluefy Ready • Tap Connect VTB-FOC BLE or Demo Sim: ON</div>
+      <div class="diag-log" id="diagLog">v9 Loaded • Tap Connect VTB-FOC BLE or Demo Sim: ON</div>
 
-      <!-- 5 VTB Ride Modes -->
       <div class="sec-box">
         <div class="sec-lbl">
           <span>VTB Ride Mode (5 Modes)</span>
           <span id="modeSpecLbl" style="color:var(--accent)">76.0 kW / 800A Phase</span>
         </div>
         <div class="seg-5" id="modeSegBar">
-          <button type="button" class="seg-btn" data-m="0">EASYGO</button>
-          <button type="button" class="seg-btn" data-m="1">ECO</button>
-          <button type="button" class="seg-btn" data-m="2">SPORT</button>
-          <button type="button" class="seg-btn" data-m="3">RACE</button>
-          <button type="button" class="seg-btn active" data-m="4">BOOST</button>
+          <button type="button" class="seg-btn" onclick="setMode(0, true)">EASYGO</button>
+          <button type="button" class="seg-btn" onclick="setMode(1, true)">ECO</button>
+          <button type="button" class="seg-btn" onclick="setMode(2, true)">SPORT</button>
+          <button type="button" class="seg-btn" onclick="setMode(3, true)">RACE</button>
+          <button type="button" class="seg-btn active" onclick="setMode(4, true)">BOOST</button>
         </div>
       </div>
 
-      <!-- Regen Level -->
       <div class="sec-box">
         <div class="sec-lbl">
           <span>Regenerative Braking</span>
           <span id="regenDescLbl">REG 1 • Light</span>
         </div>
         <div class="seg-4" id="regenSegBar">
-          <button type="button" class="seg-btn" data-r="0">REG 0</button>
-          <button type="button" class="seg-btn active" data-r="1">REG 1</button>
-          <button type="button" class="seg-btn" data-r="2">REG 2</button>
-          <button type="button" class="seg-btn" data-r="3">REG 3</button>
+          <button type="button" class="seg-btn" onclick="setRegen(0, true)">REG 0</button>
+          <button type="button" class="seg-btn active" onclick="setRegen(1, true)">REG 1</button>
+          <button type="button" class="seg-btn" onclick="setRegen(2, true)">REG 2</button>
+          <button type="button" class="seg-btn" onclick="setRegen(3, true)">REG 3</button>
         </div>
       </div>
 
-      <!-- Live Telemetry Readouts -->
       <div class="sec-box">
         <div class="sec-lbl">
           <span>Live VTB Telemetry</span>
-          <span id="tempUnitToggle" style="color:var(--accent); cursor:pointer;">Unit: °F</span>
+          <span id="tempUnitToggle" style="color:var(--accent); cursor:pointer;" onclick="toggleTempUnit()">Unit: °F</span>
         </div>
         <div class="telem-grid">
           <div class="telem-cell">
@@ -639,46 +547,43 @@
         </div>
       </div>
 
-      <!-- Demo Throttle Slider -->
       <div class="sec-box hidden" id="demoThrottleBox">
         <div class="sec-lbl">
           <span>Demo Simulation Throttle</span>
           <span id="demoThrottlePct">0%</span>
         </div>
-        <input type="range" id="demoSlider" min="0" max="100" value="0" />
+        <input type="range" id="demoSlider" min="0" max="100" value="0" oninput="updateDemoThrottle(this.value)" />
       </div>
 
-      <!-- Camera Controls -->
       <div class="sec-box">
         <div class="sec-lbl"><span>Camera & HUD Options</span></div>
         <div class="seg-4">
-          <button type="button" class="seg-btn" id="camStartDrawerBtn">START/RST</button>
-          <button type="button" class="seg-btn" id="camFlipBtn">FLIP LENS</button>
-          <button type="button" class="seg-btn" id="mirrorOptBtn">MIRROR</button>
-          <button type="button" class="seg-btn" id="guidesOptBtn">GUIDES</button>
+          <button type="button" class="seg-btn" onclick="startCamera()">START/RST</button>
+          <button type="button" class="seg-btn" onclick="flipCamera()">FLIP LENS</button>
+          <button type="button" class="seg-btn" id="mirrorOptBtn" onclick="toggleMirror()">MIRROR</button>
+          <button type="button" class="seg-btn" id="guidesOptBtn" onclick="toggleGuides()">GUIDES</button>
         </div>
       </div>
 
-      <!-- Speed Source & Ultra Bee Gearing -->
       <div class="sec-box">
         <div class="sec-lbl"><span>Speed Source & Ultra Bee Gearing</span></div>
         <div class="seg-3">
-          <button type="button" class="seg-btn active" id="srcAuto">AUTO</button>
-          <button type="button" class="seg-btn" id="srcVtb">VTB RPM</button>
-          <button type="button" class="seg-btn" id="srcGps">GPS</button>
+          <button type="button" class="seg-btn active" id="srcAuto" onclick="setSpeedSource('AUTO')">AUTO</button>
+          <button type="button" class="seg-btn" id="srcVtb" onclick="setSpeedSource('VTB')">VTB RPM</button>
+          <button type="button" class="seg-btn" id="srcGps" onclick="setSpeedSource('GPS')">GPS</button>
         </div>
         <div class="gear-inputs">
           <div class="g-field">
             <label>FRONT T</label>
-            <input type="number" id="frontT" value="13" />
+            <input type="number" id="frontT" value="13" onchange="saveGearing()" />
           </div>
           <div class="g-field">
             <label>REAR T</label>
-            <input type="number" id="rearT" value="54" />
+            <input type="number" id="rearT" value="54" onchange="saveGearing()" />
           </div>
           <div class="g-field">
             <label>TIRE OD (IN)</label>
-            <input type="number" id="tireOd" value="25.5" step="0.1" />
+            <input type="number" id="tireOd" value="25.5" step="0.1" onchange="saveGearing()" />
           </div>
         </div>
       </div>
@@ -686,465 +591,364 @@
   </div>
 
   <script>
-    (function() {
-      var VTB_MODES = [
-        { id: 0, name: "EASYGO", kw: 10.0, phase: 220, rpm: 3500 },
-        { id: 1, name: "ECO",    kw: 22.0, phase: 360, rpm: 5200 },
-        { id: 2, name: "SPORT",  kw: 38.0, phase: 520, rpm: 7200 },
-        { id: 3, name: "RACE",   kw: 56.0, phase: 680, rpm: 8600 },
-        { id: 4, name: "BOOST",  kw: 76.0, phase: 800, rpm: 9800 }
-      ];
+    var VTB_MODES = [
+      { id: 0, name: "EASYGO", kw: 10.0, phase: 220, rpm: 3500 },
+      { id: 1, name: "ECO",    kw: 22.0, phase: 360, rpm: 5200 },
+      { id: 2, name: "SPORT",  kw: 38.0, phase: 520, rpm: 7200 },
+      { id: 3, name: "RACE",   kw: 56.0, phase: 680, rpm: 8600 },
+      { id: 4, name: "BOOST",  kw: 76.0, phase: 800, rpm: 9800 }
+    ];
 
-      var REGEN_LABELS = ["REG 0 • Off", "REG 1 • Light", "REG 2 • Medium", "REG 3 • Strong"];
+    var REGEN_LABELS = ["REG 0 • Off", "REG 1 • Light", "REG 2 • Medium", "REG 3 • Strong"];
 
-      var state = {
-        mode: 4,
-        regen: 1,
-        leftTurn: false,
-        rightTurn: false,
-        hiBeam: false,
-        speedUnit: "MPH",
-        tempUnit: "F",
-        speedSource: "AUTO",
-        demoMode: false,
-        demoThrottle: 0,
-        bleConnected: false,
-        volts: null,
-        kw: 0,
-        phase: 0,
-        rpm: 0,
-        gpsMph: null,
-        ctrlTempF: 94,
-        motTempF: 112,
-        tripMiles: 0,
-        frontT: 13,
-        rearT: 54,
-        tireOd: 25.5,
-        primaryRatio: 2.38
-      };
+    var state = {
+      mode: 4,
+      regen: 1,
+      leftTurn: false,
+      rightTurn: false,
+      hiBeam: false,
+      speedUnit: "MPH",
+      tempUnit: "F",
+      speedSource: "AUTO",
+      demoMode: false,
+      demoThrottle: 0,
+      bleConnected: false,
+      volts: null,
+      kw: 0,
+      phase: 0,
+      rpm: 0,
+      gpsMph: null,
+      ctrlTempF: 94,
+      motTempF: 112,
+      tripMiles: 0,
+      frontT: 13,
+      rearT: 54,
+      tireOd: 25.5,
+      primaryRatio: 2.38
+    };
 
-      try {
-        var savedTrip = parseFloat(localStorage.getItem("vtb_trip_v8"));
-        if (!isNaN(savedTrip)) state.tripMiles = savedTrip;
-      } catch (e) {}
+    var camStream = null;
+    var facingMode = "environment";
+    var isMirrored = false;
+    var showGuides = false;
+    var bleDevice = null;
+    var bleTxChar = null;
+    var lastCoords = null;
 
-      var camStream = null;
-      var facingMode = "environment";
-      var isMirrored = false;
-      var showGuides = false;
-      var bleDevice = null;
-      var bleTxChar = null;
-      var lastCoords = null;
+    function logDiag(msg) {
+      var el = document.getElementById("diagLog");
+      if (el) el.textContent = msg;
+      var cm = document.getElementById("camMsg");
+      if (cm) cm.textContent = msg;
+    }
 
-      function logDiag(msg) {
-        var el = document.getElementById("diagLog");
-        if (el) el.textContent = msg;
-      }
-
-      function bindTap(id, handler) {
-        var el = document.getElementById(id);
-        if (!el) return;
-        el.addEventListener("click", function(e) {
-          e.preventDefault();
-          handler(e);
-        });
-      }
-
-      // Top Bar Controls
-      bindTap("leftTurnBtn", function() {
+    function toggleTurn(side) {
+      if (side === "left") {
         state.leftTurn = !state.leftTurn;
         if (state.leftTurn) state.rightTurn = false;
-        document.getElementById("leftTurnBtn").classList.toggle("turn-active", state.leftTurn);
-        document.getElementById("rightTurnBtn").classList.toggle("turn-active", state.rightTurn);
-        sendBleJson({ left: state.leftTurn ? 1 : 0, right: state.rightTurn ? 1 : 0 });
-      });
-
-      bindTap("rightTurnBtn", function() {
+      } else {
         state.rightTurn = !state.rightTurn;
         if (state.rightTurn) state.leftTurn = false;
-        document.getElementById("leftTurnBtn").classList.toggle("turn-active", state.leftTurn);
-        document.getElementById("rightTurnBtn").classList.toggle("turn-active", state.rightTurn);
-        sendBleJson({ left: state.leftTurn ? 1 : 0, right: state.rightTurn ? 1 : 0 });
-      });
-
-      bindTap("hiBeamBtn", function() {
-        state.hiBeam = !state.hiBeam;
-        document.getElementById("hiBeamBtn").classList.toggle("hibeam-active", state.hiBeam);
-        sendBleJson({ hibeam: state.hiBeam ? 1 : 0 });
-      });
-
-      function openDrawer() {
-        document.getElementById("drawerBackdrop").classList.remove("hidden");
       }
-      function closeDrawer() {
-        document.getElementById("drawerBackdrop").classList.add("hidden");
+      document.getElementById("leftTurnBtn").classList.toggle("turn-active", state.leftTurn);
+      document.getElementById("rightTurnBtn").classList.toggle("turn-active", state.rightTurn);
+      sendBleJson({ left: state.leftTurn ? 1 : 0, right: state.rightTurn ? 1 : 0 });
+    }
+
+    function toggleHiBeam() {
+      state.hiBeam = !state.hiBeam;
+      document.getElementById("hiBeamBtn").classList.toggle("hibeam-active", state.hiBeam);
+      sendBleJson({ hibeam: state.hiBeam ? 1 : 0 });
+    }
+
+    function openDrawer() {
+      document.getElementById("drawerBackdrop").classList.remove("hidden");
+    }
+
+    function closeDrawer() {
+      document.getElementById("drawerBackdrop").classList.add("hidden");
+    }
+
+    function setMode(idx, sendBle) {
+      state.mode = idx;
+      var m = VTB_MODES[idx];
+      var btns = document.querySelectorAll("#modeSegBar .seg-btn");
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle("active", i === idx);
       }
-
-      bindTap("gearBtn", openDrawer);
-      bindTap("blePillBtn", openDrawer);
-      bindTap("battCardBtn", openDrawer);
-      bindTap("closeDrawerBtn", closeDrawer);
-
-      document.getElementById("drawerBackdrop").addEventListener("click", function(e) {
-        if (e.target.id === "drawerBackdrop") closeDrawer();
-      });
-
-      // 5 Ride Modes
-      function setMode(idx, sendBle) {
-        state.mode = idx;
-        var m = VTB_MODES[idx];
-        var btns = document.querySelectorAll("#modeSegBar .seg-btn");
-        for (var i = 0; i < btns.length; i++) {
-          btns[i].classList.toggle("active", i === idx);
-        }
-        document.getElementById("modeSpecLbl").textContent = m.kw.toFixed(1) + " kW / " + m.phase + "A Phase";
-        document.getElementById("hudModePill").textContent = m.name + " • " + m.kw.toFixed(0) + "kW / " + m.phase + "A";
-        if (state.demoMode) updateDemoThrottle(state.demoThrottle);
-        if (sendBle) {
-          sendBleBytes(new Uint8Array([0xAA, 0x01, idx, (0xAA ^ 0x01 ^ idx)]));
-        }
+      document.getElementById("modeSpecLbl").textContent = m.kw.toFixed(1) + " kW / " + m.phase + "A Phase";
+      document.getElementById("hudModePill").textContent = m.name + " • " + m.kw.toFixed(0) + "kW / " + m.phase + "A";
+      if (state.demoMode) updateDemoThrottle(state.demoThrottle);
+      if (sendBle) {
+        sendBleBytes(new Uint8Array([0xAA, 0x01, idx, (0xAA ^ 0x01 ^ idx)]));
       }
+    }
 
-      bindTap("hudModePill", function() {
-        setMode((state.mode + 1) % VTB_MODES.length, true);
-      });
+    function cycleMode() {
+      setMode((state.mode + 1) % VTB_MODES.length, true);
+    }
 
-      var modeButtons = document.querySelectorAll("#modeSegBar .seg-btn");
-      for (var i = 0; i < modeButtons.length; i++) {
-        (function(btn) {
-          btn.addEventListener("click", function() {
-            setMode(parseInt(btn.getAttribute("data-m"), 10), true);
-          });
-        })(modeButtons[i]);
+    function setRegen(lvl, sendBle) {
+      state.regen = lvl;
+      var btns = document.querySelectorAll("#regenSegBar .seg-btn");
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle("active", i === lvl);
       }
-
-      // Regen Levels
-      function setRegen(lvl, sendBle) {
-        state.regen = lvl;
-        var btns = document.querySelectorAll("#regenSegBar .seg-btn");
-        for (var i = 0; i < btns.length; i++) {
-          btns[i].classList.toggle("active", i === lvl);
-        }
-        document.getElementById("regenDescLbl").textContent = REGEN_LABELS[lvl];
-        document.getElementById("hudRegenPill").textContent = "REG " + lvl;
-        if (sendBle) {
-          sendBleBytes(new Uint8Array([0xAA, 0x02, lvl, (0xAA ^ 0x02 ^ lvl)]));
-        }
+      document.getElementById("regenDescLbl").textContent = REGEN_LABELS[lvl];
+      document.getElementById("hudRegenPill").textContent = "REG " + lvl;
+      if (sendBle) {
+        sendBleBytes(new Uint8Array([0xAA, 0x02, lvl, (0xAA ^ 0x02 ^ lvl)]));
       }
+    }
 
-      bindTap("hudRegenPill", function() {
-        setRegen((state.regen + 1) % 4, true);
-      });
+    function cycleRegen() {
+      setRegen((state.regen + 1) % 4, true);
+    }
 
-      var regenButtons = document.querySelectorAll("#regenSegBar .seg-btn");
-      for (var j = 0; j < regenButtons.length; j++) {
-        (function(btn) {
-          btn.addEventListener("click", function() {
-            setRegen(parseInt(btn.getAttribute("data-r"), 10), true);
-          });
-        })(regenButtons[j]);
-      }
+    function toggleSpeedUnit() {
+      state.speedUnit = state.speedUnit === "MPH" ? "KPH" : "MPH";
+      document.getElementById("speedUnitLbl").textContent = state.speedUnit;
+      document.getElementById("tripUnitLbl").textContent = state.speedUnit === "MPH" ? "MI" : "KM";
+      renderHUD();
+    }
 
-      // Speed & Temp Units
-      bindTap("speedCardBtn", function() {
-        state.speedUnit = state.speedUnit === "MPH" ? "KPH" : "MPH";
-        document.getElementById("speedUnitLbl").textContent = state.speedUnit;
-        document.getElementById("tripUnitLbl").textContent = state.speedUnit === "MPH" ? "MI" : "KM";
-        renderHUD();
-      });
+    function toggleTempUnit() {
+      state.tempUnit = state.tempUnit === "F" ? "C" : "F";
+      document.getElementById("tempUnitToggle").textContent = "Unit: °" + state.tempUnit;
+      renderHUD();
+    }
 
-      bindTap("tempUnitToggle", function() {
-        state.tempUnit = state.tempUnit === "F" ? "C" : "F";
-        document.getElementById("tempUnitToggle").textContent = "Unit: °" + state.tempUnit;
-        renderHUD();
-      });
+    function resetTrip() {
+      state.tripMiles = 0;
+      renderHUD();
+    }
 
-      bindTap("tripCardBtn", function() {
-        state.tripMiles = 0;
-        try { localStorage.setItem("vtb_trip_v8", "0"); } catch (e) {}
-        renderHUD();
-      });
+    function setSpeedSource(src) {
+      state.speedSource = src;
+      document.getElementById("srcAuto").classList.toggle("active", src === "AUTO");
+      document.getElementById("srcVtb").classList.toggle("active", src === "VTB");
+      document.getElementById("srcGps").classList.toggle("active", src === "GPS");
+      renderHUD();
+    }
 
-      // Speed Source & Gearing
-      function setSpeedSource(src) {
-        state.speedSource = src;
-        document.getElementById("srcAuto").classList.toggle("active", src === "AUTO");
-        document.getElementById("srcVtb").classList.toggle("active", src === "VTB");
-        document.getElementById("srcGps").classList.toggle("active", src === "GPS");
+    function saveGearing() {
+      state.frontT = parseFloat(document.getElementById("frontT").value) || 13;
+      state.rearT = parseFloat(document.getElementById("rearT").value) || 54;
+      state.tireOd = parseFloat(document.getElementById("tireOd").value) || 25.5;
+      renderHUD();
+    }
+
+    function rpmToMph(rpm) {
+      var reduction = state.primaryRatio * (state.rearT / state.frontT);
+      var wheelRpm = rpm / reduction;
+      return (wheelRpm * Math.PI * state.tireOd * 60) / 63360;
+    }
+
+    function toggleDemo() {
+      state.demoMode = !state.demoMode;
+      document.getElementById("demoBtn").textContent = "Demo Sim: " + (state.demoMode ? "ON" : "OFF");
+      document.getElementById("demoThrottleBox").classList.toggle("hidden", !state.demoMode);
+      if (state.demoMode) {
+        updateDemoThrottle(state.demoThrottle);
+      } else if (!state.bleConnected) {
+        state.volts = null;
+        state.kw = 0;
+        state.phase = 0;
+        state.rpm = 0;
         renderHUD();
       }
-      bindTap("srcAuto", function() { setSpeedSource("AUTO"); });
-      bindTap("srcVtb", function() { setSpeedSource("VTB"); });
-      bindTap("srcGps", function() { setSpeedSource("GPS"); });
+    }
 
-      function saveGearing() {
-        state.frontT = parseFloat(document.getElementById("frontT").value) || 13;
-        state.rearT = parseFloat(document.getElementById("rearT").value) || 54;
-        state.tireOd = parseFloat(document.getElementById("tireOd").value) || 25.5;
-        renderHUD();
-      }
-      document.getElementById("frontT").addEventListener("change", saveGearing);
-      document.getElementById("rearT").addEventListener("change", saveGearing);
-      document.getElementById("tireOd").addEventListener("change", saveGearing);
+    function updateDemoThrottle(val) {
+      state.demoThrottle = Number(val);
+      document.getElementById("demoThrottlePct").textContent = state.demoThrottle + "%";
+      var m = VTB_MODES[state.mode];
+      var r = state.demoThrottle / 100;
+      state.kw = parseFloat((m.kw * Math.pow(r, 1.15)).toFixed(1));
+      state.phase = Math.round(m.phase * r);
+      state.rpm = Math.round(m.rpm * Math.pow(r, 0.9));
+      state.volts = parseFloat((103.6 - (state.kw / 76.0) * 9.0).toFixed(1));
+      renderHUD();
+    }
 
-      function rpmToMph(rpm) {
-        var reduction = state.primaryRatio * (state.rearT / state.frontT);
-        var wheelRpm = rpm / reduction;
-        return (wheelRpm * Math.PI * state.tireOd * 60) / 63360;
-      }
-
-      // Demo Sim Toggle & Throttle
-      function updateDemoThrottle(val) {
-        state.demoThrottle = Number(val);
-        document.getElementById("demoThrottlePct").textContent = state.demoThrottle + "%";
-        var m = VTB_MODES[state.mode];
-        var r = state.demoThrottle / 100;
-        state.kw = parseFloat((m.kw * Math.pow(r, 1.15)).toFixed(1));
-        state.phase = Math.round(m.phase * r);
-        state.rpm = Math.round(m.rpm * Math.pow(r, 0.9));
-        state.volts = parseFloat((103.6 - (state.kw / 76.0) * 9.0).toFixed(1));
-        renderHUD();
+    function renderHUD() {
+      if (state.volts === null) {
+        document.getElementById("battPctVal").textContent = "--%";
+        document.getElementById("battVoltSub").textContent = "96V 26S";
+        document.getElementById("battBarFill").style.width = "0%";
+      } else {
+        var pct = Math.max(0, Math.min(100, Math.round(((state.volts - 78.0) / 31.2) * 100)));
+        document.getElementById("battPctVal").textContent = pct + "%";
+        document.getElementById("battVoltSub").textContent = state.volts.toFixed(1) + "V";
+        var bar = document.getElementById("battBarFill");
+        bar.style.width = pct + "%";
+        bar.style.background = pct > 35 ? "#10b981" : (pct > 15 ? "#f59e0b" : "#ef4444");
       }
 
-      bindTap("demoBtn", function() {
-        state.demoMode = !state.demoMode;
-        document.getElementById("demoBtn").textContent = "Demo Sim: " + (state.demoMode ? "ON" : "OFF");
-        document.getElementById("demoThrottleBox").classList.toggle("hidden", !state.demoMode);
-        if (state.demoMode) {
-          updateDemoThrottle(state.demoThrottle);
-        } else if (!state.bleConnected) {
-          state.volts = null;
-          state.kw = 0;
-          state.phase = 0;
-          state.rpm = 0;
-          renderHUD();
-        }
-      });
+      var mph = 0;
+      var vtbMph = rpmToMph(state.rpm);
+      if (state.speedSource === "VTB") mph = vtbMph;
+      else if (state.speedSource === "GPS") mph = state.gpsMph || 0;
+      else mph = (state.bleConnected || state.demoMode) ? vtbMph : (state.gpsMph || 0);
 
-      document.getElementById("demoSlider").addEventListener("input", function(e) {
-        updateDemoThrottle(e.target.value);
-      });
+      var dispSpeed = state.speedUnit === "MPH" ? Math.round(mph) : Math.round(mph * 1.60934);
+      document.getElementById("speedVal").textContent = dispSpeed;
 
-      function renderHUD() {
-        if (state.volts === null) {
-          document.getElementById("battPctVal").textContent = "--%";
-          document.getElementById("battVoltSub").textContent = "96V 26S";
-          document.getElementById("battBarFill").style.width = "0%";
-        } else {
-          var pct = Math.max(0, Math.min(100, Math.round(((state.volts - 78.0) / 31.2) * 100)));
-          document.getElementById("battPctVal").textContent = pct + "%";
-          document.getElementById("battVoltSub").textContent = state.volts.toFixed(1) + "V";
-          var bar = document.getElementById("battBarFill");
-          bar.style.width = pct + "%";
-          bar.style.background = pct > 35 ? "#10b981" : (pct > 15 ? "#f59e0b" : "#ef4444");
-        }
+      var dispTrip = state.speedUnit === "MPH" ? state.tripMiles : state.tripMiles * 1.60934;
+      document.getElementById("tripVal").textContent = dispTrip.toFixed(1);
 
-        var mph = 0;
-        var vtbMph = rpmToMph(state.rpm);
-        if (state.speedSource === "VTB") {
-          mph = vtbMph;
-        } else if (state.speedSource === "GPS") {
-          mph = state.gpsMph || 0;
-        } else {
-          mph = (state.bleConnected || state.demoMode) ? vtbMph : (state.gpsMph || 0);
-        }
-        var dispSpeed = state.speedUnit === "MPH" ? Math.round(mph) : Math.round(mph * 1.60934);
-        document.getElementById("speedVal").textContent = dispSpeed;
+      document.getElementById("telKw").textContent = state.kw.toFixed(1) + " kW";
+      document.getElementById("telPhase").textContent = state.phase + " A";
+      var cT = state.tempUnit === "F" ? Math.round(state.ctrlTempF) : Math.round((state.ctrlTempF - 32) * 5 / 9);
+      var mT = state.tempUnit === "F" ? Math.round(state.motTempF) : Math.round((state.motTempF - 32) * 5 / 9);
+      document.getElementById("telCtrlTemp").textContent = cT + "°" + state.tempUnit;
+      document.getElementById("telMotTemp").textContent = mT + "°" + state.tempUnit;
+    }
 
-        var dispTrip = state.speedUnit === "MPH" ? state.tripMiles : state.tripMiles * 1.60934;
-        document.getElementById("tripVal").textContent = dispTrip.toFixed(1);
-
-        document.getElementById("telKw").textContent = state.kw.toFixed(1) + " kW";
-        document.getElementById("telPhase").textContent = state.phase + " A";
-        var cT = state.tempUnit === "F" ? Math.round(state.ctrlTempF) : Math.round((state.ctrlTempF - 32) * 5 / 9);
-        var mT = state.tempUnit === "F" ? Math.round(state.motTempF) : Math.round((state.motTempF - 32) * 5 / 9);
-        document.getElementById("telCtrlTemp").textContent = cT + "°" + state.tempUnit;
-        document.getElementById("telMotTemp").textContent = mT + "°" + state.tempUnit;
+    function startCamera() {
+      logDiag("Requesting camera...");
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        logDiag("Camera API unavailable. Check iPhone Settings > Bluefy > Camera.");
+        return;
       }
-
-      // Camera Start with Bluefy/iOS WebKit Fallbacks
-      function startCamera() {
-        var msgBox = document.getElementById("camMsg");
-        msgBox.classList.remove("hidden");
-        msgBox.textContent = "Requesting camera access...";
-
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          msgBox.textContent = "Camera API blocked on this browser. Check iPhone Settings > Bluefy > Camera.";
-          return;
-        }
-
-        if (camStream) {
-          try {
-            camStream.getTracks().forEach(function(t) { t.stop(); });
-          } catch (e) {}
-        }
-
-        var constraints = {
-          audio: false,
-          video: { facingMode: facingMode }
-        };
-
-        navigator.mediaDevices.getUserMedia(constraints)
-          .catch(function() {
-            return navigator.mediaDevices.getUserMedia({ audio: false, video: true });
-          })
-          .then(function(stream) {
-            camStream = stream;
-            var video = document.getElementById("camFeed");
-            video.setAttribute("playsinline", "true");
-            video.setAttribute("webkit-playsinline", "true");
-            video.muted = true;
-            video.srcObject = stream;
-            var playPromise = video.play();
-            if (playPromise && playPromise.catch) {
-              playPromise.catch(function() {});
-            }
-            document.getElementById("centerCamBox").classList.add("hidden");
-            logDiag("Camera live (" + facingMode + ")");
-          })
-          .catch(function(err) {
-            msgBox.textContent = "Camera blocked: " + (err.message || err.name) + ". Enable Camera in iPhone Settings > Bluefy.";
-            logDiag("Camera error: " + (err.message || err.name));
-          });
+      if (camStream) {
+        try { camStream.getTracks().forEach(function(t) { t.stop(); }); } catch (e) {}
       }
-
-      bindTap("startCamBtn", startCamera);
-      bindTap("camStartDrawerBtn", startCamera);
-
-      bindTap("camFlipBtn", function() {
-        facingMode = facingMode === "environment" ? "user" : "environment";
-        startCamera();
-      });
-
-      bindTap("mirrorOptBtn", function() {
-        isMirrored = !isMirrored;
-        document.getElementById("camFeed").classList.toggle("mirrored", isMirrored);
-        document.getElementById("mirrorOptBtn").classList.toggle("active", isMirrored);
-      });
-
-      bindTap("guidesOptBtn", function() {
-        showGuides = !showGuides;
-        document.getElementById("guidesOverlay").classList.toggle("hidden", !showGuides);
-        document.getElementById("guidesOptBtn").classList.toggle("active", showGuides);
-      });
-
-      // Bluefy Web Bluetooth Connection
-      function connectVTB() {
-        if (!navigator.bluetooth) {
-          logDiag("navigator.bluetooth unavailable. Make sure you are inside Bluefy app.");
-          return;
-        }
-        logDiag("Scanning for VTB-FOC / BLE devices...");
-        var UART = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
-        var FFE0 = 0xffe0;
-
-        navigator.bluetooth.requestDevice({
-          acceptAllDevices: true,
-          optionalServices: [UART, FFE0]
-        })
-        .then(function(device) {
-          bleDevice = device;
-          logDiag("Connecting to " + (device.name || "VTB Device") + "...");
-          return device.gatt.connect();
-        })
-        .then(function(server) {
-          state.bleConnected = true;
-          document.getElementById("bleDot").classList.add("connected");
-          document.getElementById("bleStatusTxt").textContent = bleDevice.name || "VTB-FOC";
-          document.getElementById("connectBtn").textContent = "Connected: " + (bleDevice.name || "VTB-FOC");
-          logDiag("GATT Connected! Subscribing to telemetry...");
-
-          return server.getPrimaryService(UART)
-            .then(function(srv) {
-              return srv.getCharacteristic("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
-                .then(function(tx) { bleTxChar = tx; })
-                .then(function() { return srv.getCharacteristic("6e400003-b5a3-f393-e0a9-e50e24dcca9e"); });
-            })
-            .catch(function() {
-              return server.getPrimaryService(FFE0)
-                .then(function(srv) { return srv.getCharacteristic(0xffe1); })
-                .then(function(ch) { bleTxChar = ch; return ch; });
-            });
-        })
-        .then(function(rxChar) {
-          rxChar.addEventListener("characteristicvaluechanged", onBleData);
-          return rxChar.startNotifications();
-        })
-        .then(function() {
-          logDiag("Live VTB-FOC notifications active!");
+      navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facingMode } })
+        .catch(function() { return navigator.mediaDevices.getUserMedia({ audio: false, video: true }); })
+        .then(function(stream) {
+          camStream = stream;
+          var video = document.getElementById("camFeed");
+          video.setAttribute("playsinline", "true");
+          video.setAttribute("webkit-playsinline", "true");
+          video.muted = true;
+          video.srcObject = stream;
+          var p = video.play();
+          if (p && p.catch) p.catch(function() {});
+          document.getElementById("centerCamBox").classList.add("hidden");
+          logDiag("Camera live (" + facingMode + ")");
         })
         .catch(function(err) {
-          logDiag("BLE status: " + (err.message || err));
+          logDiag("Camera error: " + (err.message || err.name));
         });
+    }
+
+    function flipCamera() {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      startCamera();
+    }
+
+    function toggleMirror() {
+      isMirrored = !isMirrored;
+      document.getElementById("camFeed").classList.toggle("mirrored", isMirrored);
+      document.getElementById("mirrorOptBtn").classList.toggle("active", isMirrored);
+    }
+
+    function toggleGuides() {
+      showGuides = !showGuides;
+      document.getElementById("guidesOverlay").classList.toggle("hidden", !showGuides);
+      document.getElementById("guidesOptBtn").classList.toggle("active", showGuides);
+    }
+
+    function connectVTB() {
+      if (!navigator.bluetooth) {
+        logDiag("navigator.bluetooth unavailable. Open in Bluefy.");
+        return;
       }
+      logDiag("Scanning for VTB-FOC...");
+      var UART = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+      var FFE0 = 0xffe0;
 
-      bindTap("connectBtn", connectVTB);
+      navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: [UART, FFE0]
+      })
+      .then(function(device) {
+        bleDevice = device;
+        logDiag("Connecting to " + (device.name || "VTB") + "...");
+        return device.gatt.connect();
+      })
+      .then(function(server) {
+        state.bleConnected = true;
+        document.getElementById("bleDot").classList.add("connected");
+        document.getElementById("bleStatusTxt").textContent = bleDevice.name || "VTB-FOC";
+        document.getElementById("connectBtn").textContent = "Connected: " + (bleDevice.name || "VTB-FOC");
+        return server.getPrimaryService(UART)
+          .then(function(srv) {
+            return srv.getCharacteristic("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
+              .then(function(tx) { bleTxChar = tx; })
+              .then(function() { return srv.getCharacteristic("6e400003-b5a3-f393-e0a9-e50e24dcca9e"); });
+          })
+          .catch(function() {
+            return server.getPrimaryService(FFE0)
+              .then(function(srv) { return srv.getCharacteristic(0xffe1); })
+              .then(function(ch) { bleTxChar = ch; return ch; });
+          });
+      })
+      .then(function(rxChar) {
+        rxChar.addEventListener("characteristicvaluechanged", onBleData);
+        return rxChar.startNotifications();
+      })
+      .then(function() { logDiag("Live VTB-FOC notifications active!"); })
+      .catch(function(err) { logDiag("BLE: " + (err.message || err)); });
+    }
 
-      function onBleData(ev) {
-        var bytes = new Uint8Array(ev.target.value.buffer);
-        var text = "";
-        try { text = new TextDecoder().decode(bytes).trim(); } catch (e) {}
-        logDiag("RX: " + (text || Array.from(bytes).join(",")));
-
-        if (text.charAt(0) === "{") {
-          try {
-            var d = JSON.parse(text);
-            if (typeof d.v === "number") state.volts = d.v;
-            if (typeof d.kw === "number") state.kw = d.kw;
-            if (typeof d.phase === "number") state.phase = d.phase;
-            if (typeof d.rpm === "number") state.rpm = d.rpm;
-            if (typeof d.ctemp === "number") state.ctrlTempF = d.ctemp;
-            if (typeof d.mtemp === "number") state.motTempF = d.mtemp;
-            if (typeof d.mode === "number") setMode(d.mode >= 1 && d.mode <= 5 ? d.mode - 1 : d.mode, false);
-            if (typeof d.regen === "number") setRegen(d.regen, false);
-            renderHUD();
-            return;
-          } catch (e) {}
-        }
-        if (bytes.length >= 4 && (bytes[0] === 0xAA || bytes[0] === 0x55)) {
-          if (bytes[2] <= 4) setMode(bytes[2], false);
-        }
+    function onBleData(ev) {
+      var bytes = new Uint8Array(ev.target.value.buffer);
+      var text = "";
+      try { text = new TextDecoder().decode(bytes).trim(); } catch (e) {}
+      if (text.charAt(0) === "{") {
+        try {
+          var d = JSON.parse(text);
+          if (typeof d.v === "number") state.volts = d.v;
+          if (typeof d.kw === "number") state.kw = d.kw;
+          if (typeof d.phase === "number") state.phase = d.phase;
+          if (typeof d.rpm === "number") state.rpm = d.rpm;
+          if (typeof d.ctemp === "number") state.ctrlTempF = d.ctemp;
+          if (typeof d.mtemp === "number") state.motTempF = d.mtemp;
+          if (typeof d.mode === "number") setMode(d.mode >= 1 && d.mode <= 5 ? d.mode - 1 : d.mode, false);
+          if (typeof d.regen === "number") setRegen(d.regen, false);
+          renderHUD();
+          return;
+        } catch (e) {}
       }
-
-      function sendBleBytes(arr) {
-        if (!bleTxChar) return;
-        try { bleTxChar.writeValue(arr); } catch (e) {}
+      if (bytes.length >= 4 && (bytes[0] === 0xAA || bytes[0] === 0x55)) {
+        if (bytes[2] <= 4) setMode(bytes[2], false);
       }
-      function sendBleJson(obj) {
-        if (!bleTxChar) return;
-        try { bleTxChar.writeValue(new TextEncoder().encode(JSON.stringify(obj) + "
+    }
+
+    function sendBleBytes(arr) {
+      if (!bleTxChar) return;
+      try { bleTxChar.writeValue(arr); } catch (e) {}
+    }
+    function sendBleJson(obj) {
+      if (!bleTxChar) return;
+      try { bleTxChar.writeValue(new TextEncoder().encode(JSON.stringify(obj) + "
 ")); } catch (e) {}
-      }
+    }
 
-      // GPS Watch
-      if ("geolocation" in navigator) {
-        navigator.geolocation.watchPosition(
-          function(pos) {
-            var c = pos.coords;
-            if (typeof c.speed === "number" && c.speed >= 0) {
-              state.gpsMph = c.speed * 2.23694;
-            }
-            if (lastCoords) {
-              var R = 3958.8;
-              var dLat = (c.latitude - lastCoords.lat) * Math.PI / 180;
-              var dLon = (c.longitude - lastCoords.lon) * Math.PI / 180;
-              var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lastCoords.lat*Math.PI/180)*Math.cos(c.latitude*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
-              var d = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-              if (d > 0.002 && d < 0.5) {
-                state.tripMiles += d;
-                try { localStorage.setItem("vtb_trip_v8", state.tripMiles.toFixed(3)); } catch (e) {}
-              }
-            }
-            lastCoords = { lat: c.latitude, lon: c.longitude };
-            renderHUD();
-          },
-          function() {},
-          { enableHighAccuracy: true, maximumAge: 1000 }
-        );
-      }
+    if ("geolocation" in navigator) {
+      navigator.geolocation.watchPosition(
+        function(pos) {
+          var c = pos.coords;
+          if (typeof c.speed === "number" && c.speed >= 0) state.gpsMph = c.speed * 2.23694;
+          if (lastCoords) {
+            var R = 3958.8;
+            var dLat = (c.latitude - lastCoords.lat) * Math.PI / 180;
+            var dLon = (c.longitude - lastCoords.lon) * Math.PI / 180;
+            var a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lastCoords.lat*Math.PI/180)*Math.cos(c.latitude*Math.PI/180)*Math.sin(dLon/2)*Math.sin(dLon/2);
+            var d = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            if (d > 0.002 && d < 0.5) state.tripMiles += d;
+          }
+          lastCoords = { lat: c.latitude, lon: c.longitude };
+          renderHUD();
+        },
+        function() {},
+        { enableHighAccuracy: true, maximumAge: 1000 }
+      );
+    }
 
-      renderHUD();
-    })();
+    renderHUD();
   </script>
 </body>
 </html>
