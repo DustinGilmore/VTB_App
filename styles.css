@@ -18,6 +18,7 @@
   --amber: #ffab00;
   --blue: #2979ff;
   --red: #ff1744;
+  --rail-w: 68px;
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
@@ -76,7 +77,7 @@ html, body {
 }
 
 /* =========================================================================
-   100% FULL-BLEED STAGE (EXTENDS INTO DYNAMIC ISLAND / PILL ZONE ON LEFT)
+   100% FULL-SCREEN STAGE (BLEEDS ALL THE WAY TO EVERY GLASS EDGE)
    ========================================================================= */
 .hud-stage {
   position: fixed;
@@ -156,17 +157,15 @@ body.mode-split .map-pane {
 }
 
 /* =========================================================================
-   SIDE RAILS:
-   - LEFT RAIL: Sits immediately beside the Dynamic Island pill (left: var(--safe-l))
-     while the map/camera fills the entire screen behind & to the left of the pill.
-   - RIGHT RAIL: Flush to right: 0 with zero wasted margin.
+   EQUAL-WIDTH SIDE RAILS AT THE VERY EDGE OF THE SCREEN (left: 0 & right: 0)
+   Speedometer sits in the top stack above the Dynamic Island pill zone.
    ========================================================================= */
 .hud-side-rail {
   position: fixed;
   top: 0;
   bottom: 0;
   z-index: 650;
-  width: 72px;
+  width: var(--rail-w);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -178,22 +177,27 @@ body.mode-split .map-pane {
 }
 
 .hud-rail-left {
-  left: var(--safe-l);
-  border-left: 1px solid var(--border);
+  left: 0;
   border-right: 1px solid var(--border);
 }
 
 .hud-rail-right {
   right: 0;
-  width: calc(72px + var(--safe-r));
-  padding-right: calc(var(--safe-r) + 5px);
   border-left: 1px solid var(--border);
 }
 
-.rail-top-row {
+.rail-top-stack {
   width: 100%;
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rail-mid-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .rail-controls {
@@ -285,6 +289,11 @@ body.mode-split .map-pane {
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+.rail-metric-speed {
+  border-top: none;
+  padding-top: 2px;
+}
+
 .edge-label {
   font-size: 9px;
   font-weight: 800;
@@ -293,15 +302,15 @@ body.mode-split .map-pane {
 }
 
 .edge-value {
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 900;
-  line-height: 1.08;
+  line-height: 1.06;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
 }
 
 .edge-value small {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--accent);
 }
 

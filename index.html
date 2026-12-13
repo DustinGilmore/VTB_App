@@ -9,7 +9,7 @@
   <title>VTB Pegasus HUD — Surron Ultra Bee</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body class="mode-full-map">
   <div id="portrait-guard" class="portrait-guard" aria-hidden="true">
@@ -32,12 +32,15 @@
       <canvas id="hud-canvas"></canvas>
     </section>
 
+    <!-- LEFT RAIL: Flush to left: 0, Speedometer moved up above the Dynamic Island pill -->
     <aside class="hud-side-rail hud-rail-left" aria-label="Left Edge Telemetry and Controls">
-      <button id="btn-signal-left" class="rail-btn signal-btn" type="button" aria-label="Left Turn Signal">◀</button>
-      <div class="rail-metric">
-        <span class="edge-label">SPEED</span>
-        <span id="hud-speed" class="edge-value">0</span>
-        <span id="hud-speed-unit" class="edge-unit">MPH</span>
+      <div class="rail-top-stack">
+        <button id="btn-signal-left" class="rail-btn signal-btn" type="button" aria-label="Left Turn Signal">◀</button>
+        <div class="rail-metric rail-metric-speed">
+          <span class="edge-label">SPEED</span>
+          <span id="hud-speed" class="edge-value">0</span>
+          <span id="hud-speed-unit" class="edge-unit">MPH</span>
+        </div>
       </div>
       <div class="rail-controls">
         <button id="btn-view-mode" class="rail-btn" type="button" title="Switch View Mode">MAP</button>
@@ -45,19 +48,22 @@
       </div>
     </aside>
 
+    <!-- RIGHT RAIL: Flush to right: 0, identical width to Left Rail, High Beam stacked under Right Signal -->
     <aside class="hud-side-rail hud-rail-right" aria-label="Right Edge Telemetry and Controls">
-      <div class="rail-top-row">
-        <button id="btn-high-beam" class="rail-btn beam-btn" type="button" aria-label="High Beam Indicator">≡D</button>
+      <div class="rail-top-stack">
         <button id="btn-signal-right" class="rail-btn signal-btn" type="button" aria-label="Right Turn Signal">▶</button>
+        <button id="btn-high-beam" class="rail-btn beam-btn" type="button" aria-label="High Beam Indicator">≡D</button>
       </div>
-      <div class="rail-metric">
-        <span class="edge-label">BATT</span>
-        <span id="hud-batt" class="edge-value">--<small>%</small></span>
-      </div>
-      <div class="rail-metric">
-        <span class="edge-label">TRIP</span>
-        <span id="hud-trip" class="edge-value">0.0</span>
-        <span id="hud-trip-unit" class="edge-unit">MI</span>
+      <div class="rail-mid-stack">
+        <div class="rail-metric">
+          <span class="edge-label">BATT</span>
+          <span id="hud-batt" class="edge-value">--<small>%</small></span>
+        </div>
+        <div class="rail-metric">
+          <span class="edge-label">TRIP</span>
+          <span id="hud-trip" class="edge-value">0.0</span>
+          <span id="hud-trip-unit" class="edge-unit">MI</span>
+        </div>
       </div>
       <div class="rail-controls">
         <button id="btn-record" class="rail-btn rail-btn-rec" type="button" title="Record Video">● REC</button>
@@ -220,6 +226,6 @@
   </aside>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
