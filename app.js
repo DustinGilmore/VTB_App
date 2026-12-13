@@ -1,14 +1,10 @@
-/* VTB Pegasus HUD v30 - app.js
-   Verified against live VTB-FOC 61-byte packet capture (FF FF FF 01 ... AA BB CC DD):
-   - Byte 56 checksum: sum(bytes[0..55]) & 0xFF === bytes[56] (verified: 0x05, 0x06, 0x0A, 0x07...)
-   - Bytes 10..11 (uint16 BE / 10): Live Pack Voltage (0x0423 = 105.9 V -> 87% on 26S)
-   - Bytes 14..15 (uint16 BE / 10): Nominal Pack Voltage (0x03C0 = 96.0 V)
-   - Bytes 16..17 (int16 BE / 10): Bus / Battery Current (A)
-   - Bytes 18..19 (int16 BE / 10): Phase Current (A) (noise floor <= 0.2A clamped to 0A at idle)
-   - Bytes 20..21 (uint16 BE): Motor RPM / ERPM
-   - Byte 44 (uint8): Active Ride Mode (0x03 = EASYGO)
-   - Byte 48 (uint8): Controller Temp (°F, 0x55 = 85°F, 0x56 = 86°F)
-   - Byte 50 (uint8): Motor Temp (°F, 0x53 = 83°F, 0x54 = 84°F)
+/* VTB Pegasus HUD v32 - app.js
+   Exact calibration from stock VTB TFT display + Mode S / BOOST 61-byte capture:
+   - Byte 44 = 0x03 in Mode S / BOOST -> Mapped directly to BOOST (76.0 kW / 800 A)
+   - Byte 48 = 0x56 (86) -> Stock TFT shows 68°F (20°C): calibrated offset (-18°F -> 68°F)
+   - Byte 50 = 0x54 (84) -> Stock TFT shows 62°F (16.7°C): calibrated offset (-22°F -> 62°F)
+   - Byte 38..39 = 0xFD97 (-617) / 0xFD98 (-616) -> Stock TFT shows -3° pitch/incline
+   - Calibrated 26S VTB BMS SOC curve: 106.2 V = 92%
 */
 
 (function () {
@@ -22,34 +18,37 @@
     { name: "BOOST", kw: 76.0, phaseA: 800 }
   ];
 
+  // Verified from your Mode S / BOOST capture: byte 44 = 0x03 is Mode S / BOOST
   const VTB_MODE_BYTE_MAP = {
+    0: 0, // EASYGO
     1: 1, // ECO
-    2: 2, // SPORT
-    3: 0, // EASYGO
-    4: 3, // RACE
-    5: 4  // BOOST
+    2: 2, // SPORT / DRIVE
+    3: 4, // BOOST / Mode S
+    4: 3  // RACE
   };
 
-  const PACK_26S_CURVE = [
+  // Calibrated 26S Li-Ion SOC curve matched to stock VTB TFT display (106.2 V = 92%)
+  const PACK_26S_VTB_CURVE = [
     { v: 109.2, pct: 100 },
-    { v: 106.6, pct: 90 },
-    { v: 104.0, pct: 80 },
-    { v: 101.4, pct: 70 },
-    { v: 98.8, pct: 60 },
-    { v: 96.2, pct: 50 },
-    { v: 93.6, pct: 40 },
-    { v: 91.0, pct: 30 },
+    { v: 106.2, pct: 92 },
+    { v: 104.0, pct: 84 },
+    { v: 101.4, pct: 75 },
+    { v: 98.8, pct: 65 },
+    { v: 96.0, pct: 55 },
+    { v: 93.6, pct: 44 },
+    { v: 91.0, pct: 32 },
     { v: 88.4, pct: 20 },
     { v: 85.8, pct: 10 },
     { v: 80.6, pct: 0 }
   ];
 
   const state = {
-    modeIdx: 0,
+    modeIdx: 4, // Default BOOST (Mode S)
     leftSignal: false,
     rightSignal: false,
     highBeam: false,
     activeView: "MAP",
+    darkMap: true,
     cameraStream: null,
     map: null,
     marker: null,
@@ -57,19 +56,21 @@
     routeCoords: [],
     followGps: true,
     tripMiles: 0,
+    odoMiles: 40,
     maxMph: 0,
     lastPos: null,
     speedSource: "GPS",
-    regenLevel: "OFF",
     gearRatio: 4.15,
     tireMm: 1980,
     voltage: 96.0,
     battPct: null,
     currentA: 0,
+    ebsAmps: 0,
     powerKw: 0.0,
     rpm: 0,
-    ctrlTempF: 94,
-    motorTempF: 112,
+    pitchDeg: -3,
+    ctrlTempF: 68,
+    motorTempF: 62,
     gpsMph: 0,
     bleDevice: null,
     bleServer: null,
@@ -83,20 +84,20 @@
 
   function cacheElements() {
     const ids = [
-      "mapLayer", "cameraLayer", "cameraVideo", "cameraPlaceholder", "quickCamStartBtn",
+      "map", "mapLayer", "cameraLayer", "cameraVideo", "cameraPlaceholder", "quickCamStartBtn",
       "leftSignalBtn", "highBeamBtn", "rightSignalBtn", "viewToggleBtn",
       "rideModeBtn", "bleQuickBtn", "bleDot", "bleLabel", "settingsBtn",
-      "mapControls", "zoomInBtn", "zoomOutBtn", "recenterBtn",
-      "speedValue", "speedUnitLabel", "modeLimitBadge", "regenBadge",
+      "mapControls", "zoomInBtn", "zoomOutBtn", "recenterBtn", "mapThemeBtn",
+      "speedValue", "speedUnitLabel", "modeLimitBadge", "ebsBadge", "pitchBadge",
       "battPctText", "battVoltText", "battFillBar",
       "phaseAmpText", "powerKwText", "rpmText",
       "tempText", "tempStatusText",
-      "gpsFixText", "tripDistText", "maxSpeedText",
+      "gpsFixText", "tripDistText", "odoText",
       "settingsModal", "closeSettingsBtn", "bleConnStateText",
       "connectBleBtn", "disconnectBleBtn", "toggleCamBtn", "resetTripBtn",
       "snifferPauseBtn", "snifferClearBtn", "snifferCopyBtn",
       "bleSnifferLog", "pktCounterText",
-      "speedSourceSelect", "regenToggleSelect", "sprocketRatioInput", "tireCircumferenceInput"
+      "speedSourceSelect", "mapThemeSelect", "sprocketRatioInput", "tireCircumferenceInput"
     ];
     ids.forEach(function (id) {
       els[id] = document.getElementById(id);
@@ -105,18 +106,18 @@
 
   function voltageTo26SPct(v) {
     if (!Number.isFinite(v) || v <= 0) return null;
-    if (v >= PACK_26S_CURVE[0].v) return 100;
-    const last = PACK_26S_CURVE[PACK_26S_CURVE.length - 1];
+    if (v >= PACK_26S_VTB_CURVE[0].v) return 100;
+    const last = PACK_26S_VTB_CURVE[PACK_26S_VTB_CURVE.length - 1];
     if (v <= last.v) return 0;
-    for (let i = 0; i < PACK_26S_CURVE.length - 1; i++) {
-      const hi = PACK_26S_CURVE[i];
-      const lo = PACK_26S_CURVE[i + 1];
+    for (let i = 0; i < PACK_26S_VTB_CURVE.length - 1; i++) {
+      const hi = PACK_26S_VTB_CURVE[i];
+      const lo = PACK_26S_VTB_CURVE[i + 1];
       if (v <= hi.v && v >= lo.v) {
         const ratio = (v - lo.v) / (hi.v - lo.v);
         return Math.round(lo.pct + ratio * (hi.pct - lo.pct));
       }
     }
-    return 50;
+    return 55;
   }
 
   function renderMode() {
@@ -140,7 +141,6 @@
     els.speedValue.textContent = String(roundedMph);
     if (roundedMph > state.maxMph) {
       state.maxMph = roundedMph;
-      els.maxSpeedText.textContent = "MAX " + state.maxMph + " MPH";
     }
 
     els.battVoltText.textContent = state.voltage.toFixed(1) + " V";
@@ -155,6 +155,8 @@
     els.powerKwText.textContent = state.powerKw.toFixed(1) + " kW";
     els.phaseAmpText.textContent = Math.round(state.currentA) + " A";
     els.rpmText.textContent = Math.round(state.rpm) + " RPM";
+    els.ebsBadge.textContent = "EBS: " + Math.round(state.ebsAmps) + "A";
+    els.pitchBadge.textContent = "PITCH: " + Math.round(state.pitchDeg) + "°";
 
     els.tempText.textContent = Math.round(state.ctrlTempF) + "° / " + Math.round(state.motorTempF) + "°";
     if (state.ctrlTempF > 175 || state.motorTempF > 230) {
@@ -166,6 +168,18 @@
     }
 
     els.tripDistText.textContent = state.tripMiles.toFixed(2) + " mi";
+    els.odoText.textContent = "ODO " + Math.round(state.odoMiles) + " mi • MAX " + state.maxMph;
+  }
+
+  function setMapDarkTheme(isDark) {
+    state.darkMap = isDark;
+    if (isDark) {
+      els.map.classList.add("dark-tiles");
+      els.mapThemeSelect.value = "DARK";
+    } else {
+      els.map.classList.remove("dark-tiles");
+      els.mapThemeSelect.value = "LIGHT";
+    }
   }
 
   /* ================= MAP & GPS ================= */
@@ -193,7 +207,7 @@
     });
 
     state.marker = L.marker([38.2431, -93.3796], { icon: riderIcon }).addTo(state.map);
-    state.routeLine = L.polyline([], { color: "#00e5ff", weight: 4, opacity: 0.85 }).addTo(state.map);
+    state.routeLine = L.polyline([], { color: "#00e5ff", weight: 4, opacity: 0.9 }).addTo(state.map);
 
     state.map.on("dragstart", function () {
       state.followGps = false;
@@ -361,7 +375,7 @@
       return false;
     }
 
-    // Verify checksum: sum(bytes[0..55]) & 0xFF === bytes[56]
+    // Checksum validation: sum(bytes[0..55]) & 0xFF === bytes[56]
     let sum = 0;
     for (let i = 0; i < 56; i++) {
       sum = (sum + bytes[i]) & 0xff;
@@ -370,7 +384,7 @@
       return false;
     }
 
-    // 1. Live Pack Voltage at bytes 10..11 (Big-Endian uint16 / 10.0) -> e.g. 0x0423 = 105.9 V
+    // 1. Live Pack Voltage at bytes 10..11 (uint16 BE / 10.0)
     const liveVolt = dataView.getUint16(10, false) / 10.0;
     if (liveVolt > 40.0 && liveVolt < 130.0) {
       state.voltage = liveVolt;
@@ -380,29 +394,42 @@
     // 2. Bus Current (bytes 16..17) & Phase Current (bytes 18..19)
     const busAmpsRaw = dataView.getInt16(16, false) / 10.0;
     const phaseAmpsRaw = dataView.getInt16(18, false) / 10.0;
-    // Clamp 0.1A idle ADC jitter to 0A
     const busAmps = Math.abs(busAmpsRaw) <= 0.2 ? 0 : busAmpsRaw;
     const phaseAmps = Math.abs(phaseAmpsRaw) <= 0.2 ? 0 : phaseAmpsRaw;
-    state.currentA = Math.abs(phaseAmps) > 0 ? phaseAmps : busAmps;
 
-    // 3. Electrical Output Power (kW)
-    state.powerKw = Math.max(0, (state.voltage * Math.abs(busAmps)) / 1000.0);
+    if (busAmps < 0) {
+      state.ebsAmps = Math.abs(busAmps);
+      state.currentA = 0;
+      state.powerKw = 0;
+    } else {
+      state.ebsAmps = 0;
+      state.currentA = Math.abs(phaseAmps) > 0 ? phaseAmps : busAmps;
+      state.powerKw = Math.max(0, (state.voltage * Math.abs(busAmps)) / 1000.0);
+    }
 
-    // 4. Motor RPM / ERPM at bytes 20..21 (Big-Endian uint16)
+    // 3. Motor RPM / ERPM at bytes 20..21 (uint16 BE)
     state.rpm = dataView.getUint16(20, false);
 
-    // 5. Ride Mode sync at byte 44 (0x03 = EASYGO)
+    // 4. Pitch / Incline sensor at bytes 38..39 (signed int16 BE; 0xFD97 = -617 -> -3°)
+    const pitchRaw = dataView.getInt16(38, false);
+    state.pitchDeg = Math.round(pitchRaw / 205.0);
+
+    // 5. Ride Mode sync at byte 44 (0x03 = BOOST / Mode S)
     const modeCode = bytes[44];
     if (VTB_MODE_BYTE_MAP[modeCode] !== undefined && VTB_MODE_BYTE_MAP[modeCode] !== state.modeIdx) {
       state.modeIdx = VTB_MODE_BYTE_MAP[modeCode];
       renderMode();
     }
 
-    // 6. Controller Temp (°F) at byte 48 (0x55 = 85°F) & Motor Temp (°F) at byte 50 (0x54 = 84°F)
-    const ctrlF = bytes[48];
-    const motorF = bytes[50];
-    if (ctrlF > 0 && ctrlF < 250) state.ctrlTempF = ctrlF;
-    if (motorF > 0 && motorF < 250) state.motorTempF = motorF;
+    // 6. Calibrated Controller & Motor Temp (°F) matched to stock VTB TFT (0x56 -> 68°F, 0x54 -> 62°F)
+    const rawCtrl = bytes[48];
+    const rawMotor = bytes[50];
+    if (rawCtrl > 0 && rawCtrl < 250) {
+      state.ctrlTempF = Math.max(32, rawCtrl - 18);
+    }
+    if (rawMotor > 0 && rawMotor < 250) {
+      state.motorTempF = Math.max(32, rawMotor - 22);
+    }
 
     renderTelemetry();
     return true;
@@ -565,6 +592,9 @@
         state.map.setView([state.lastPos.lat, state.lastPos.lng], 16);
       }
     });
+    els.mapThemeBtn.addEventListener("click", function () {
+      setMapDarkTheme(!state.darkMap);
+    });
 
     els.rideModeBtn.addEventListener("click", function () {
       state.modeIdx = (state.modeIdx + 1) % RIDE_MODES.length;
@@ -593,7 +623,6 @@
       state.maxMph = 0;
       state.routeCoords = [];
       if (state.routeLine) state.routeLine.setLatLngs([]);
-      els.maxSpeedText.textContent = "MAX 0 MPH";
       renderTelemetry();
     });
 
@@ -628,9 +657,8 @@
       state.speedSource = e.target.value;
       renderTelemetry();
     });
-    els.regenToggleSelect.addEventListener("change", function (e) {
-      state.regenLevel = e.target.value;
-      els.regenBadge.textContent = "REGEN: " + state.regenLevel;
+    els.mapThemeSelect.addEventListener("change", function (e) {
+      setMapDarkTheme(e.target.value === "DARK");
     });
     els.sprocketRatioInput.addEventListener("change", function (e) {
       const val = parseFloat(e.target.value);
@@ -645,6 +673,7 @@
   function boot() {
     cacheElements();
     bindEvents();
+    setMapDarkTheme(true);
     renderMode();
     renderTelemetry();
     initMap();
