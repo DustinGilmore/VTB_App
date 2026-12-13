@@ -9,7 +9,7 @@
   <title>VTB Pegasus HUD — Surron Ultra Bee</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="styles.css?v=1" />
+  <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body class="mode-full-map">
   <div id="portrait-guard" class="portrait-guard" aria-hidden="true">
@@ -29,59 +29,60 @@
     <section id="camera-pane" class="stage-pane camera-pane" aria-label="Camera Feed with Racing Telemetry">
       <video id="camera-video" playsinline autoplay muted></video>
       <canvas id="hud-canvas"></canvas>
-      <div id="rec-badge" class="rec-badge hidden">
-        <span class="rec-dot"></span>
-        <span id="rec-timer">00:00</span>
-      </div>
     </section>
 
-    <header class="hud-top-bar">
-      <button id="btn-signal-left" class="indicator-btn signal-btn" type="button" aria-label="Left Turn Signal">◀</button>
-      <button id="btn-high-beam" class="indicator-btn beam-btn" type="button" aria-label="High Beam Indicator">
-        <span class="beam-icon">≡D</span>
-        <span class="beam-label">HI-BEAM</span>
-      </button>
-      <div class="connection-pills">
-        <span id="pill-ctrl" class="status-pill offline">CTRL: OFF</span>
-        <span id="pill-bms" class="status-pill offline">BMS: OFF</span>
-        <span id="pill-gps" class="status-pill offline">GPS: WAIT</span>
-      </div>
-      <button id="btn-signal-right" class="indicator-btn signal-btn" type="button" aria-label="Right Turn Signal">▶</button>
-    </header>
+    <!-- LEFT SIDE RAIL: Left Turn Signal, Speed, View & Camera Controls -->
+    <aside class="hud-side-rail hud-rail-left" aria-label="Left Side Telemetry and Controls">
+      <button id="btn-signal-left" class="rail-btn signal-btn" type="button" aria-label="Left Turn Signal">◀</button>
 
-    <aside class="hud-edge hud-edge-left" aria-label="Speed Telemetry">
-      <div class="edge-metric">
+      <div class="rail-metric">
         <span class="edge-label">SPEED</span>
         <span id="hud-speed" class="edge-value">0</span>
         <span id="hud-speed-unit" class="edge-unit">MPH</span>
       </div>
+
+      <div class="rail-controls">
+        <button id="btn-view-mode" class="rail-btn" type="button" title="Switch View Mode">MAP</button>
+        <button id="btn-cam-lens" class="rail-btn" type="button" title="Switch Front/Rear Camera">REAR</button>
+      </div>
     </aside>
 
-    <aside class="hud-edge hud-edge-right" aria-label="Battery and Trip Telemetry">
-      <div class="edge-metric">
-        <span class="edge-label">BATTERY</span>
+    <!-- RIGHT SIDE RAIL: Right Turn Signal, High Beam, Battery %, Trip, Rec & Settings -->
+    <aside class="hud-side-rail hud-rail-right" aria-label="Right Side Telemetry and Controls">
+      <div class="rail-top-row">
+        <button id="btn-high-beam" class="rail-btn beam-btn" type="button" aria-label="High Beam Indicator">≡D</button>
+        <button id="btn-signal-right" class="rail-btn signal-btn" type="button" aria-label="Right Turn Signal">▶</button>
+      </div>
+
+      <div class="rail-metric">
+        <span class="edge-label">BATT</span>
         <span id="hud-batt" class="edge-value">--<small>%</small></span>
       </div>
-      <div class="edge-divider"></div>
-      <div class="edge-metric">
+
+      <div class="rail-metric">
         <span class="edge-label">TRIP</span>
         <span id="hud-trip" class="edge-value">0.0</span>
         <span id="hud-trip-unit" class="edge-unit">MI</span>
       </div>
-    </aside>
 
-    <footer class="hud-bottom-dock">
-      <button id="btn-view-mode" class="dock-btn" type="button">VIEW: FULL MAP</button>
-      <button id="btn-cam-lens" class="dock-btn" type="button">CAM: REAR</button>
-      <button id="btn-record" class="dock-btn dock-btn-rec" type="button">● REC</button>
-      <button id="btn-settings" class="dock-btn dock-btn-gear" type="button" aria-label="Open Settings">⚙ SETTINGS</button>
-    </footer>
+      <div class="rail-controls">
+        <button id="btn-record" class="rail-btn rail-btn-rec" type="button" title="Record Video">● REC</button>
+        <button id="btn-settings" class="rail-btn rail-btn-gear" type="button" aria-label="Open Settings">⚙</button>
+      </div>
+    </aside>
   </main>
 
   <div id="settings-backdrop" class="drawer-backdrop hidden"></div>
   <aside id="settings-drawer" class="settings-drawer hidden" aria-label="Controller, BMS, and App Settings">
     <div class="drawer-header">
-      <h2>VTB Max &amp; Pegasus Control Center</h2>
+      <div class="drawer-title-group">
+        <h2>VTB Max &amp; Pegasus Control Center</h2>
+        <div class="connection-pills">
+          <span id="pill-ctrl" class="status-pill offline">CTRL: OFF</span>
+          <span id="pill-bms" class="status-pill offline">BMS: OFF</span>
+          <span id="pill-gps" class="status-pill offline">GPS: WAIT</span>
+        </div>
+      </div>
       <button id="btn-close-settings" class="btn btn-ghost" type="button">✕ CLOSE</button>
     </div>
 
@@ -220,6 +221,6 @@
   </aside>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="app.js?v=1"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
