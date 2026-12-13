@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="VTB Aetos" />
-  <title>Ventus VTB Aetos V9600 • 76kW / 800A</title>
+  <meta name="apple-mobile-web-app-title" content="VTB Dash & Cam" />
+  <title>Ventus VTB Aetos V9600 • 76kW / 800A • Dual Cam HUD</title>
   <style>
     :root {
       --bg: #07090e;
       --card: #101520;
-      --card-hi: #161d2c;
+      --card-hi: #161e2e;
       --border: #1e283b;
       --text: #f8fafc;
       --muted: #8a9bb5;
@@ -31,60 +31,214 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      padding: env(safe-area-inset-top, 12px) 12px env(safe-area-inset-bottom, 16px) 12px;
-      gap: 10px;
+      padding: env(safe-area-inset-top, 10px) 10px env(safe-area-inset-bottom, 14px) 10px;
+      gap: 8px;
     }
 
-    /* Header */
-    .header {
+    /* Top Bar */
+    .top-bar {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 4px 2px;
+      padding: 2px 4px;
     }
     .brand-title {
-      font-size: 16px;
+      font-size: 14px;
       font-weight: 900;
-      letter-spacing: 1px;
+      letter-spacing: 0.8px;
       text-transform: uppercase;
     }
     .brand-sub {
-      font-size: 11px;
+      font-size: 10px;
       color: var(--muted);
       font-weight: 600;
     }
-    .header-actions {
+    .top-btns {
       display: flex;
       gap: 6px;
       align-items: center;
     }
-    .icon-btn, .ble-btn {
+    .pill-btn {
       background: var(--card);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 8px 11px;
-      border-radius: 18px;
-      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 16px;
+      font-size: 11px;
       font-weight: 700;
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       cursor: pointer;
     }
-    .ble-btn.connected {
+    .pill-btn.active {
       border-color: #10b981;
       color: #10b981;
       background: rgba(16, 185, 129, 0.14);
     }
-    .ble-dot {
-      width: 8px;
-      height: 8px;
+    .pill-btn.rec-active {
+      border-color: #ef4444;
+      color: #ef4444;
+      background: rgba(239, 68, 68, 0.16);
+      animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.65; }
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: #f59e0b;
     }
-    .ble-btn.connected .ble-dot {
-      background: #10b981;
-      box-shadow: 0 0 8px #10b981;
+    .pill-btn.active .dot { background: #10b981; box-shadow: 0 0 6px #10b981; }
+    .pill-btn.rec-active .dot { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+
+    /* Camera Viewport */
+    .cam-card {
+      position: relative;
+      width: 100%;
+      height: 220px;
+      background: #040609;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .cam-card.full-mode {
+      height: 56vh;
+    }
+    video#camVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    video#camVideo.mirrored {
+      transform: scaleX(-1);
+    }
+    canvas#burnCanvas {
+      display: none;
+    }
+    .cam-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+      padding: 16px;
+      background: radial-gradient(circle at center, #111827 0%, #05070b 100%);
+    }
+    .start-cam-btn {
+      background: var(--mode-color);
+      color: #000;
+      border: none;
+      padding: 10px 18px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+    }
+
+    /* Camera HUD Overlays */
+    .hud-top {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+    .hud-tag {
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(4px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.5px;
+    }
+    .hud-bottom {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+    .hud-speed {
+      background: rgba(0, 0, 0, 0.65);
+      padding: 4px 10px;
+      border-radius: 8px;
+      border-left: 3px solid var(--mode-color);
+    }
+    .hud-speed-num {
+      font-size: 24px;
+      font-weight: 900;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .hud-speed-lbl {
+      font-size: 10px;
+      color: #cbd5e1;
+      font-weight: 700;
+    }
+    .hud-telemetry {
+      background: rgba(0, 0, 0, 0.65);
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      text-align: right;
+      line-height: 1.35;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Backup Parking Guidelines Overlay */
+    .guides-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    /* Camera Control Strip */
+    .cam-controls {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+    .cam-ctrl-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 2px;
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 800;
+      text-align: center;
+      cursor: pointer;
+    }
+    .cam-ctrl-btn.on {
+      border-color: #00e5ff;
+      color: #00e5ff;
+      background: rgba(0, 229, 255, 0.1);
+    }
+    .cam-ctrl-btn.rec-on {
+      border-color: #ef4444;
+      color: #ef4444;
+      background: rgba(239, 68, 68, 0.15);
     }
 
     /* 5-Mode Selector */
@@ -94,293 +248,260 @@
       gap: 5px;
       background: var(--card);
       padding: 5px;
-      border-radius: 14px;
+      border-radius: 12px;
       border: 1px solid var(--border);
     }
     .mode-btn {
       background: transparent;
       border: 1px solid transparent;
       color: var(--muted);
-      padding: 10px 2px;
-      border-radius: 10px;
+      padding: 9px 2px;
+      border-radius: 8px;
       font-size: 11px;
       font-weight: 800;
-      letter-spacing: 0.3px;
       text-align: center;
       cursor: pointer;
-      transition: all 0.15s ease;
     }
     .mode-btn.active {
       background: rgba(255, 255, 255, 0.08);
       border-color: var(--mode-color);
       color: #fff;
-      box-shadow: 0 0 12px color-mix(in srgb, var(--mode-color) 35%, transparent);
+      box-shadow: 0 0 10px color-mix(in srgb, var(--mode-color) 35%, transparent);
     }
 
-    /* Main Speed & Power Hero */
+    /* Compact Hero Telemetry */
     .hero-card {
       background: linear-gradient(180deg, #131a29 0%, #0d111b 100%);
       border: 1px solid var(--border);
       border-top: 2px solid var(--mode-color);
-      border-radius: 20px;
-      padding: 16px 14px;
+      border-radius: 16px;
+      padding: 12px;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      transition: border-color 0.2s ease;
+      gap: 8px;
     }
-    .hero-top-row {
-      width: 100%;
+    .hero-main {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 4px;
     }
-    .active-mode-pill {
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 1.2px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: color-mix(in srgb, var(--mode-color) 18%, transparent);
-      color: var(--mode-color);
-      border: 1px solid color-mix(in srgb, var(--mode-color) 45%, transparent);
-    }
-    .rpm-pill {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
-    .speed-row {
+    .speed-big {
       display: flex;
       align-items: baseline;
-      gap: 6px;
+      gap: 5px;
     }
     .speed-val {
-      font-size: 76px;
+      font-size: 54px;
       font-weight: 900;
       line-height: 1;
       letter-spacing: -2px;
       font-variant-numeric: tabular-nums;
     }
     .speed-unit {
-      font-size: 16px;
+      font-size: 14px;
       font-weight: 800;
       color: var(--muted);
     }
-    .mode-desc {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 4px;
-    }
-
-    /* Dual Bar: kW & Phase Amps */
-    .bar-group {
-      width: 100%;
-      margin-top: 12px;
+    .hero-right {
+      text-align: right;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 4px;
+      align-items: flex-end;
     }
-    .bar-item {
-      width: 100%;
+    .mode-pill {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--mode-color) 18%, transparent);
+      color: var(--mode-color);
+      border: 1px solid color-mix(in srgb, var(--mode-color) 45%, transparent);
     }
-    .bar-labels {
+    .rpm-txt {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Power & Phase Bars */
+    .bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .bar-lbls {
       display: flex;
       justify-content: space-between;
       font-size: 11px;
       font-weight: 700;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
-    .bar-track {
+    .track {
       width: 100%;
-      height: 10px;
+      height: 8px;
       background: #080b10;
       border-radius: 6px;
       overflow: hidden;
       border: 1px solid var(--border);
     }
-    .bar-fill {
+    .fill {
       height: 100%;
       width: 0%;
       background: var(--mode-color);
-      border-radius: 6px;
-      transition: width 0.12s ease-out, background-color 0.2s ease;
+      transition: width 0.12s ease-out;
     }
-    .bar-fill.amp-fill {
-      background: #38bdf8;
-    }
+    .fill.amp { background: #38bdf8; }
 
-    /* Telemetry Grid (6 Cards) */
+    /* 4-Tile Telemetry Grid */
     .grid {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
     }
-    .stat-card {
+    .tile {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-    .stat-label {
-      font-size: 10px;
-      font-weight: 800;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-    }
-    .stat-val {
-      font-size: 22px;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      color: #fff;
-    }
-    .stat-sub {
-      font-size: 11px;
-      color: var(--muted);
-    }
-
-    /* Trip & Peak Bar */
-    .trip-bar {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 10px;
+      border-radius: 12px;
+      padding: 8px 6px;
       text-align: center;
     }
-    .trip-val {
-      font-size: 16px;
+    .tile-lbl {
+      font-size: 9px;
       font-weight: 800;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .tile-val {
+      font-size: 15px;
+      font-weight: 800;
+      margin-top: 2px;
       font-variant-numeric: tabular-nums;
     }
-    .trip-lbl {
-      font-size: 10px;
+    .tile-sub {
+      font-size: 9px;
       color: var(--muted);
-      font-weight: 700;
-      text-transform: uppercase;
     }
 
-    /* Collapsible Panels (Tune / Calibration / Diagnostics) */
-    .panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .panel-title {
-      font-size: 12px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
+    /* Trip & Clip Queue Strip */
+    .status-strip {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 11px;
+      font-weight: 700;
     }
-    .tune-row {
+
+    /* Tune & Clips Drawer */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      font-size: 12px;
+      gap: 8px;
     }
-    .tune-row-top {
+    .panel-hdr {
       display: flex;
       justify-content: space-between;
-      font-weight: 700;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
     }
     input[type="range"] {
       width: 100%;
       accent-color: var(--mode-color);
-      height: 24px;
+      height: 22px;
     }
-    .input-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-    }
-    .field {
+    .clip-list {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 6px;
     }
-    .field label {
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--muted);
-      text-transform: uppercase;
-    }
-    .field input {
-      background: #080b10;
-      border: 1px solid var(--border);
-      color: #fff;
-      padding: 8px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 700;
-      width: 100%;
-    }
-    .btn-row {
+    .clip-item {
       display: flex;
-      gap: 8px;
-    }
-    .action-btn {
-      flex: 1;
-      background: var(--card-hi);
-      border: 1px solid var(--border);
-      color: #fff;
-      padding: 9px;
-      border-radius: 10px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .action-btn.primary {
-      background: var(--mode-color);
-      color: #000;
-      border-color: var(--mode-color);
-    }
-    .ble-log {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
-      color: #94a3b8;
+      justify-content: space-between;
+      align-items: center;
       background: #080b10;
-      padding: 8px;
+      padding: 7px 10px;
       border-radius: 8px;
       border: 1px solid var(--border);
-      max-height: 85px;
-      overflow-y: auto;
-      word-break: break-all;
+      font-size: 11px;
     }
-    .hidden {
-      display: none !important;
+    .clip-dl {
+      color: #00e5ff;
+      font-weight: 800;
+      text-decoration: none;
     }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
 
-  <!-- Header -->
-  <div class="header">
+  <!-- Top Header -->
+  <div class="top-bar">
     <div>
-      <div class="brand-title">Ventus VTB</div>
+      <div class="brand-title">Ventus VTB • Dual Cam HUD</div>
       <div class="brand-sub">Aetos V9600 • 96V 26S • 76kW / 800A</div>
     </div>
-    <div class="header-actions">
-      <button class="icon-btn" onclick="toggleSettings()">⚙ Tune</button>
-      <button id="bleBtn" class="ble-btn" onclick="connectBLE()">
-        <span class="ble-dot"></span>
-        <span id="bleLabel">Connect</span>
+    <div class="top-btns">
+      <button class="pill-btn" onclick="toggleTune()">⚙ Tune</button>
+      <button id="bleBtn" class="pill-btn" onclick="connectBLE()">
+        <span class="dot"></span>
+        <span id="bleLabel">VTB</span>
       </button>
     </div>
+  </div>
+
+  <!-- Live Camera Viewport with HUD Burn-In -->
+  <div class="cam-card" id="camCard">
+    <video id="camVideo" autoplay playsinline muted></video>
+    <canvas id="burnCanvas"></canvas>
+
+    <!-- Backup Camera Guidelines -->
+    <svg class="guides-overlay hidden" id="guidesSvg" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <polyline points="18,98 32,58 68,58 82,98" fill="none" stroke="#ef4444" stroke-width="0.9" stroke-dasharray="3,2"/>
+      <line x1="25" y1="78" x2="75" y2="78" stroke="#f59e0b" stroke-width="0.8"/>
+      <line x1="30" y1="63" x2="70" y2="63" stroke="#10b981" stroke-width="0.8"/>
+    </svg>
+
+    <!-- HUD Overlays -->
+    <div class="hud-top" id="hudOverlay">
+      <span class="hud-tag" id="camLabelTag">REAR CAM • IDLE</span>
+      <span class="hud-tag" id="hudClock">--:--:--</span>
+    </div>
+    <div class="hud-bottom" id="hudBottom">
+      <div class="hud-speed">
+        <div class="hud-speed-num" id="hudMph">0</div>
+        <div class="hud-speed-lbl">MPH • <span id="hudMode">BOOST</span></div>
+      </div>
+      <div class="hud-telemetry">
+        <div id="hudVolt">102.4V • 76.0kW</div>
+        <div id="hudAmps">0A PHASE • 94°F</div>
+      </div>
+    </div>
+
+    <!-- Start Camera Prompt -->
+    <div class="cam-placeholder" id="camPlaceholder">
+      <div><strong>Front / Rear Dash Cam & HUD Recorder</strong></div>
+      <div style="font-size:11px; max-width:260px;">Burns live speed, VTB 96V voltage, 76kW output & ride mode directly into recorded clips.</div>
+      <button class="start-cam-btn" onclick="startCamera()">START CAMERA</button>
+    </div>
+  </div>
+
+  <!-- Camera Controls -->
+  <div class="cam-controls">
+    <button class="cam-ctrl-btn rec-on" id="recBtn" onclick="toggleRecording()">● REC</button>
+    <button class="cam-ctrl-btn" id="switchCamBtn" onclick="switchCamera()">⇄ REAR/FRT</button>
+    <button class="cam-ctrl-btn" id="mirrorBtn" onclick="toggleMirror()">⇋ MIRROR</button>
+    <button class="cam-ctrl-btn on" id="hudBtn" onclick="toggleHud()">HUD BURN</button>
+    <button class="cam-ctrl-btn" id="guidesBtn" onclick="toggleGuides()">GUIDES</button>
   </div>
 
   <!-- 5 Ride Modes -->
@@ -392,144 +513,98 @@
     <button class="mode-btn active" onclick="setMode(4, true)">BOOST</button>
   </div>
 
-  <!-- Speed & Dual Power/Amp Hero -->
+  <!-- Speed & 76kW / 800A Bars -->
   <div class="hero-card">
-    <div class="hero-top-row">
-      <div class="active-mode-pill" id="modeBadge">MODE 5 • BOOST</div>
-      <div class="rpm-pill" id="rpmReadout">0 RPM</div>
+    <div class="hero-main">
+      <div class="speed-big">
+        <div class="speed-val" id="speedVal">0</div>
+        <div class="speed-unit">MPH</div>
+      </div>
+      <div class="hero-right">
+        <div class="mode-pill" id="modeBadge">MODE 5 • BOOST</div>
+        <div class="rpm-txt" id="rpmReadout">0 RPM • 76.0 kW / 800A</div>
+      </div>
     </div>
-    <div class="speed-row">
-      <div class="speed-val" id="speedVal">0</div>
-      <div class="speed-unit">MPH</div>
-    </div>
-    <div class="mode-desc" id="modeDesc">76.0 kW Peak • 800A Phase • 650A Line</div>
 
-    <div class="bar-group">
-      <div class="bar-item">
-        <div class="bar-labels">
+    <div class="bar-row">
+      <div>
+        <div class="bar-lbls">
           <span>POWER OUTPUT</span>
           <span id="kwReadout">0.0 / 76.0 kW</span>
         </div>
-        <div class="bar-track">
-          <div class="bar-fill" id="powerFill"></div>
-        </div>
+        <div class="track"><div class="fill" id="powerFill"></div></div>
       </div>
-      <div class="bar-item">
-        <div class="bar-labels">
+      <div>
+        <div class="bar-lbls">
           <span>PHASE CURRENT</span>
-          <span id="ampBarReadout">0 / 800 A</span>
+          <span id="ampReadout">0 / 800 A</span>
         </div>
-        <div class="bar-track">
-          <div class="bar-fill amp-fill" id="ampFill"></div>
-        </div>
+        <div class="track"><div class="fill amp" id="ampFill"></div></div>
       </div>
     </div>
   </div>
 
-  <!-- 6 Live Telemetry Cards -->
+  <!-- 4 Compact Telemetry Tiles -->
   <div class="grid">
-    <div class="stat-card">
-      <div class="stat-label">Battery (26S)</div>
-      <div class="stat-val" id="voltVal">102.4 V</div>
-      <div class="stat-sub" id="socVal">84% • 96V Nominal</div>
+    <div class="tile">
+      <div class="tile-lbl">26S Pack</div>
+      <div class="tile-val" id="voltVal">102.4V</div>
+      <div class="tile-sub" id="socVal">84%</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Battery Line Amps</div>
-      <div class="stat-val" id="lineAmpVal">0 A</div>
-      <div class="stat-sub" id="lineAmpCap">Limit: 650 A</div>
+    <div class="tile">
+      <div class="tile-lbl">Line Amps</div>
+      <div class="tile-val" id="lineVal">0A</div>
+      <div class="tile-sub">Max 650A</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Controller Temp</div>
-      <div class="stat-val" id="ctrlTemp">94 °F</div>
-      <div class="stat-sub">Aetos V9600 FET</div>
+    <div class="tile">
+      <div class="tile-lbl">Ctrl Temp</div>
+      <div class="tile-val" id="ctrlTemp">94°F</div>
+      <div class="tile-sub">V9600</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Motor Temp</div>
-      <div class="stat-val" id="motorTemp">112 °F</div>
-      <div class="stat-sub">Ultra Bee IPM</div>
-    </div>
-  </div>
-
-  <!-- Trip & Peak Stats -->
-  <div class="trip-bar">
-    <div>
-      <div class="trip-val" id="peakKw">0.0 kW</div>
-      <div class="trip-lbl">Peak Power</div>
-    </div>
-    <div>
-      <div class="trip-val" id="peakAmp">0 A</div>
-      <div class="trip-lbl">Peak Phase</div>
-    </div>
-    <div onclick="resetTrip()" style="cursor:pointer;">
-      <div class="trip-val" id="tripMiles">0.0 mi</div>
-      <div class="trip-lbl">Trip (Tap Reset)</div>
+    <div class="tile">
+      <div class="tile-lbl">Motor Temp</div>
+      <div class="tile-val" id="motorTemp">112°F</div>
+      <div class="tile-sub">IPM</div>
     </div>
   </div>
 
-  <!-- Collapsible Tune & Gearing Panel -->
+  <!-- Trip & Clip Queue Bar -->
+  <div class="status-strip">
+    <span onclick="resetTrip()" style="cursor:pointer;">TRIP: <strong id="tripVal">0.0 mi</strong></span>
+    <span>PEAK: <strong id="peakVal">0.0 kW / 0A</strong></span>
+    <span onclick="toggleFullCam()" style="color:#00e5ff; cursor:pointer;" id="viewToggleTxt">EXPAND CAM</span>
+  </div>
+
+  <!-- Recorded Clips Queue -->
+  <div class="panel hidden" id="clipsPanel">
+    <div class="panel-hdr">
+      <span>Recorded HUD Clips</span>
+      <span id="clipCount">0 clips</span>
+    </div>
+    <div class="clip-list" id="clipList"></div>
+  </div>
+
+  <!-- Tune & Test Throttle Drawer -->
   <div class="panel hidden" id="tunePanel">
-    <div class="panel-title">
-      <span>Active Mode Tune & Gearing</span>
-      <span style="color:var(--mode-color)" id="tuneModeName">BOOST</span>
-    </div>
-
-    <div class="tune-row">
-      <div class="tune-row-top">
-        <span>Max Power (kW)</span>
-        <span id="tuneKwVal">76.0 kW</span>
-      </div>
-      <input type="range" id="tuneKwSlider" min="5" max="76" step="1" value="76" oninput="updateModeTune()" />
-    </div>
-
-    <div class="tune-row">
-      <div class="tune-row-top">
-        <span>Max Phase Current (A)</span>
-        <span id="tunePhaseVal">800 A</span>
-      </div>
-      <input type="range" id="tunePhaseSlider" min="100" max="800" step="10" value="800" oninput="updateModeTune()" />
-    </div>
-
-    <div class="tune-row">
-      <div class="tune-row-top">
-        <span>Max Battery Line Amps (A)</span>
-        <span id="tuneLineVal">650 A</span>
-      </div>
-      <input type="range" id="tuneLineSlider" min="50" max="750" step="10" value="650" oninput="updateModeTune()" />
-    </div>
-
-    <div class="input-grid">
-      <div class="field">
-        <label>Front Sprocket</label>
-        <input type="number" id="frontSprocket" value="13" onchange="saveGear()" />
-      </div>
-      <div class="field">
-        <label>Rear Sprocket</label>
-        <input type="number" id="rearSprocket" value="54" onchange="saveGear()" />
-      </div>
-      <div class="field">
-        <label>Tire OD (in)</label>
-        <input type="number" id="tireDia" value="25.5" step="0.1" onchange="saveGear()" />
-      </div>
-    </div>
-
-    <div class="btn-row">
-      <button class="action-btn" onclick="resetDefaults()">Reset VTB Stock</button>
-      <button class="action-btn primary" onclick="pushTuneToController()">Write to VTB</button>
-    </div>
-  </div>
-
-  <!-- Bench Test Throttle & BLE Frame Monitor -->
-  <div class="panel">
-    <div class="panel-title">
-      <span>Throttle Preview / BLE Monitor</span>
+    <div class="panel-hdr">
+      <span>Mode Tune & Bench Throttle</span>
       <span id="throttlePct">0%</span>
     </div>
     <input type="range" id="throttleSlider" min="0" max="100" value="0" oninput="onThrottle(this.value)" />
-    <div class="ble-log" id="bleLog">Ready • 76.0 kW / 800A Phase config loaded. Use Bluefy on iPhone for live Web Bluetooth.</div>
+    <div class="panel-hdr" style="margin-top:4px;">
+      <span>Active Mode Max kW</span>
+      <span id="tuneKwLbl">76.0 kW</span>
+    </div>
+    <input type="range" id="tuneKwSlider" min="5" max="76" value="76" oninput="updateTune()" />
+    <div class="panel-hdr">
+      <span>Active Mode Max Phase Amps</span>
+      <span id="tuneAmpLbl">800 A</span>
+    </div>
+    <input type="range" id="tuneAmpSlider" min="100" max="800" step="10" value="800" oninput="updateTune()" />
   </div>
 
   <script>
-    const DEFAULT_MODES = [
+    const VTB_MODES = [
       { id: 0, name: "EASYGO", label: "MODE 1 • EASYGO", color: "#38bdf8", maxKw: 10.0, maxPhase: 220, maxLine: 110, maxRpm: 3500 },
       { id: 1, name: "ECO",    label: "MODE 2 • ECO",    color: "#10b981", maxKw: 22.0, maxPhase: 360, maxLine: 220, maxRpm: 5200 },
       { id: 2, name: "SPORT",  label: "MODE 3 • SPORT",  color: "#00e5ff", maxKw: 38.0, maxPhase: 520, maxLine: 360, maxRpm: 7200 },
@@ -537,306 +612,286 @@
       { id: 4, name: "BOOST",  label: "MODE 5 • BOOST",  color: "#ef4444", maxKw: 76.0, maxPhase: 800, maxLine: 650, maxRpm: 9800 }
     ];
 
-    let modes = JSON.parse(localStorage.getItem("vtb_modes_v3")) || JSON.parse(JSON.stringify(DEFAULT_MODES));
-    let gear = JSON.parse(localStorage.getItem("vtb_gear_v3")) || { front: 13, rear: 54, tire: 25.5, primary: 2.38 };
-
-    let currentMode = 4; // Start on BOOST (76kW / 800A)
+    let currentMode = 4; // BOOST 76kW / 800A
     let throttle = 0;
-    let bleDevice = null;
-    let bleTxChar = null;
-    let liveBleActive = false;
-    let gpsSpeedMph = null;
-    let lastGpsCoords = null;
-    let tripMiles = parseFloat(localStorage.getItem("vtb_trip_miles")) || 0;
+    let liveState = { mph: 0, kw: 0, phase: 0, line: 0, volt: 102.4, rpm: 0, ctemp: 94, mtemp: 112 };
+    let tripMiles = 0;
     let peakKw = 0;
     let peakPhase = 0;
+    let lastCoords = null;
 
-    // Load saved gear values into inputs
-    document.getElementById("frontSprocket").value = gear.front;
-    document.getElementById("rearSprocket").value = gear.rear;
-    document.getElementById("tireDia").value = gear.tire;
-    document.getElementById("tripMiles").textContent = `${tripMiles.toFixed(1)} mi`;
+    // Camera & Recorder State
+    let camStream = null;
+    let facingMode = "environment"; // Rear cam default
+    let isMirrored = false;
+    let hudBurnOn = true;
+    let guidesOn = false;
+    let isRecording = false;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let burnAnimId = null;
+    let clipCounter = 0;
 
-    function logMsg(msg) {
-      const el = document.getElementById("bleLog");
-      el.textContent = msg;
-    }
+    // Clock update
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById("hudClock").textContent = now.toTimeString().split(" ")[0];
+    }, 1000);
 
-    function calc26sSoc(volts) {
-      const pct = Math.round(((volts - 78.0) / (109.2 - 78.0)) * 100);
-      return Math.max(0, Math.min(100, pct));
-    }
-
-    function rpmToMph(rpm) {
-      const totalReduction = gear.primary * (gear.rear / gear.front);
-      const wheelRpm = rpm / totalReduction;
-      const circumferenceInches = Math.PI * gear.tire;
-      const mph = (wheelRpm * circumferenceInches * 60) / 63360;
-      return Math.round(mph);
-    }
-
-    // Live GPS Speed & Trip Odometer
+    // GPS Speed & Trip
     if ("geolocation" in navigator) {
       navigator.geolocation.watchPosition(
         (pos) => {
           const { latitude, longitude, speed } = pos.coords;
-          if (typeof speed === "number" && speed >= 0) {
-            gpsSpeedMph = Math.round(speed * 2.23694);
+          if (typeof speed === "number" && speed >= 0 && throttle === 0) {
+            liveState.mph = Math.round(speed * 2.23694);
           }
-          if (lastGpsCoords) {
-            const d = haversineMiles(lastGpsCoords.lat, lastGpsCoords.lon, latitude, longitude);
+          if (lastCoords) {
+            const R = 3958.8;
+            const dLat = (latitude - lastCoords.lat) * Math.PI / 180;
+            const dLon = (longitude - lastCoords.lon) * Math.PI / 180;
+            const a = Math.sin(dLat/2)**2 + Math.cos(lastCoords.lat*Math.PI/180)*Math.cos(latitude*Math.PI/180)*Math.sin(dLon/2)**2;
+            const d = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
             if (d > 0.002 && d < 0.5) {
               tripMiles += d;
-              localStorage.setItem("vtb_trip_miles", tripMiles.toFixed(3));
-              document.getElementById("tripMiles").textContent = `${tripMiles.toFixed(1)} mi`;
+              document.getElementById("tripVal").textContent = `${tripMiles.toFixed(1)} mi`;
             }
           }
-          lastGpsCoords = { lat: latitude, lon: longitude };
-          updateDisplay();
+          lastCoords = { lat: latitude, lon: longitude };
+          renderTelemetry();
         },
         () => {},
         { enableHighAccuracy: true, maximumAge: 1000 }
       );
     }
 
-    function haversineMiles(lat1, lon1, lat2, lon2) {
-      const R = 3958.8;
-      const dLat = (lat2 - lat1) * Math.PI / 180;
-      const dLon = (lon2 - lon1) * Math.PI / 180;
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
-      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
     function resetTrip() {
-      tripMiles = 0;
-      peakKw = 0;
-      peakPhase = 0;
-      localStorage.setItem("vtb_trip_miles", "0");
-      document.getElementById("tripMiles").textContent = "0.0 mi";
-      document.getElementById("peakKw").textContent = "0.0 kW";
-      document.getElementById("peakAmp").textContent = "0 A";
+      tripMiles = 0; peakKw = 0; peakPhase = 0;
+      document.getElementById("tripVal").textContent = "0.0 mi";
+      document.getElementById("peakVal").textContent = "0.0 kW / 0A";
     }
 
-    function toggleSettings() {
+    function toggleTune() {
       document.getElementById("tunePanel").classList.toggle("hidden");
-      syncTuneSliders();
     }
 
-    function syncTuneSliders() {
-      const m = modes[currentMode];
-      document.getElementById("tuneModeName").textContent = m.name;
-      document.getElementById("tuneKwSlider").value = m.maxKw;
-      document.getElementById("tuneKwVal").textContent = `${m.maxKw.toFixed(1)} kW`;
-      document.getElementById("tunePhaseSlider").value = m.maxPhase;
-      document.getElementById("tunePhaseVal").textContent = `${m.maxPhase} A`;
-      document.getElementById("tuneLineSlider").value = m.maxLine;
-      document.getElementById("tuneLineVal").textContent = `${m.maxLine} A`;
+    function toggleFullCam() {
+      const card = document.getElementById("camCard");
+      card.classList.toggle("full-mode");
+      document.getElementById("viewToggleTxt").textContent = card.classList.contains("full-mode") ? "COMPACT CAM" : "EXPAND CAM";
     }
 
-    function updateModeTune() {
-      const m = modes[currentMode];
+    function updateTune() {
+      const m = VTB_MODES[currentMode];
       m.maxKw = parseFloat(document.getElementById("tuneKwSlider").value);
-      m.maxPhase = parseInt(document.getElementById("tunePhaseSlider").value, 10);
-      m.maxLine = parseInt(document.getElementById("tuneLineSlider").value, 10);
-      localStorage.setItem("vtb_modes_v3", JSON.stringify(modes));
-      syncTuneSliders();
+      m.maxPhase = parseInt(document.getElementById("tuneAmpSlider").value, 10);
+      document.getElementById("tuneKwLbl").textContent = `${m.maxKw.toFixed(1)} kW`;
+      document.getElementById("tuneAmpLbl").textContent = `${m.maxPhase} A`;
       setMode(currentMode, false);
     }
 
-    function saveGear() {
-      gear.front = parseFloat(document.getElementById("frontSprocket").value) || 13;
-      gear.rear = parseFloat(document.getElementById("rearSprocket").value) || 54;
-      gear.tire = parseFloat(document.getElementById("tireDia").value) || 25.5;
-      localStorage.setItem("vtb_gear_v3", JSON.stringify(gear));
-      updateDisplay();
-    }
-
-    function resetDefaults() {
-      modes = JSON.parse(JSON.stringify(DEFAULT_MODES));
-      localStorage.setItem("vtb_modes_v3", JSON.stringify(modes));
-      syncTuneSliders();
-      setMode(currentMode, false);
-      logMsg("Reset all 5 modes to 76.0 kW / 800A Phase defaults.");
-    }
-
-    function setMode(modeIndex, sendToBike = false) {
-      if (modeIndex < 0 || modeIndex >= modes.length) return;
-      currentMode = modeIndex;
-      const m = modes[currentMode];
-
+    function setMode(idx, sendBle = false) {
+      currentMode = idx;
+      const m = VTB_MODES[idx];
       document.documentElement.style.setProperty("--mode-color", m.color);
-      document.querySelectorAll(".mode-btn").forEach((btn, idx) => {
-        btn.classList.toggle("active", idx === currentMode);
-      });
-
+      document.querySelectorAll(".mode-btn").forEach((b, i) => b.classList.toggle("active", i === idx));
       document.getElementById("modeBadge").textContent = m.label;
-      document.getElementById("modeDesc").textContent = `${m.maxKw.toFixed(1)} kW Peak • ${m.maxPhase}A Phase • ${m.maxLine}A Line`;
-      document.getElementById("lineAmpCap").textContent = `Limit: ${m.maxLine} A`;
-
-      syncTuneSliders();
-      updateDisplay();
-
-      if (sendToBike && bleTxChar) {
-        sendPacket(new Uint8Array([0xAA, 0x01, currentMode, (0xAA ^ 0x01 ^ currentMode)]));
-      }
+      document.getElementById("hudMode").textContent = m.name;
+      document.getElementById("tuneKwSlider").value = m.maxKw;
+      document.getElementById("tuneKwLbl").textContent = `${m.maxKw.toFixed(1)} kW`;
+      document.getElementById("tuneAmpSlider").value = m.maxPhase;
+      document.getElementById("tuneAmpLbl").textContent = `${m.maxPhase} A`;
+      onThrottle(throttle);
     }
 
     function onThrottle(val) {
       throttle = Number(val);
       document.getElementById("throttlePct").textContent = `${throttle}%`;
-      updateDisplay();
+      const m = VTB_MODES[currentMode];
+      const r = throttle / 100;
+      liveState.kw = parseFloat((m.maxKw * Math.pow(r, 1.15)).toFixed(1));
+      liveState.phase = Math.round(m.maxPhase * r);
+      liveState.line = Math.round(m.maxLine * Math.pow(r, 1.1));
+      liveState.rpm = Math.round(m.maxRpm * Math.pow(r, 0.9));
+      liveState.mph = Math.round((liveState.rpm / (2.38 * (54 / 13)) * Math.PI * 25.5 * 60) / 63360);
+      liveState.volt = parseFloat((102.4 - (liveState.kw / 76.0) * 9.2).toFixed(1));
+
+      if (liveState.kw > peakKw) peakKw = liveState.kw;
+      if (liveState.phase > peakPhase) peakPhase = liveState.phase;
+      document.getElementById("peakVal").textContent = `${peakKw.toFixed(1)} kW / ${peakPhase}A`;
+      renderTelemetry();
     }
 
-    function updatePeaks(kw, phase) {
-      if (kw > peakKw) {
-        peakKw = kw;
-        document.getElementById("peakKw").textContent = `${peakKw.toFixed(1)} kW`;
+    function renderTelemetry() {
+      const m = VTB_MODES[currentMode];
+      document.getElementById("speedVal").textContent = liveState.mph;
+      document.getElementById("rpmReadout").textContent = `${liveState.rpm.toLocaleString()} RPM • ${m.maxKw.toFixed(0)}kW / ${m.maxPhase}A`;
+      document.getElementById("kwReadout").textContent = `${liveState.kw.toFixed(1)} / ${m.maxKw.toFixed(1)} kW`;
+      document.getElementById("powerFill").style.width = `${Math.min(100, (liveState.kw / m.maxKw) * 100)}%`;
+      document.getElementById("ampReadout").textContent = `${liveState.phase} / ${m.maxPhase} A`;
+      document.getElementById("ampFill").style.width = `${Math.min(100, (liveState.phase / m.maxPhase) * 100)}%`;
+
+      document.getElementById("voltVal").textContent = `${liveState.volt.toFixed(1)}V`;
+      const soc = Math.max(0, Math.min(100, Math.round(((liveState.volt - 78.0) / 31.2) * 100)));
+      document.getElementById("socVal").textContent = `${soc}%`;
+      document.getElementById("lineVal").textContent = `${liveState.line}A`;
+
+      // Update Camera HUD
+      document.getElementById("hudMph").textContent = liveState.mph;
+      document.getElementById("hudVolt").textContent = `${liveState.volt.toFixed(1)}V • ${liveState.kw.toFixed(1)}kW`;
+      document.getElementById("hudAmps").textContent = `${liveState.phase}A PHASE • ${liveState.ctemp}°F`;
+    }
+
+    // Camera Functions
+    async function startCamera() {
+      try {
+        if (camStream) {
+          camStream.getTracks().forEach(t => t.stop());
+        }
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        const video = document.getElementById("camVideo");
+        video.srcObject = camStream;
+        document.getElementById("camPlaceholder").classList.add("hidden");
+        updateCamTag();
+      } catch (err) {
+        alert("Camera permission denied or unavailable: " + err.message);
       }
-      if (phase > peakPhase) {
-        peakPhase = phase;
-        document.getElementById("peakAmp").textContent = `${Math.round(peakPhase)} A`;
-      }
     }
 
-    function updateDisplay() {
-      if (liveBleActive) return;
-      const m = modes[currentMode];
-      const ratio = throttle / 100;
-
-      const kw = parseFloat((m.maxKw * Math.pow(ratio, 1.15)).toFixed(1));
-      const phase = Math.round(m.maxPhase * ratio);
-      const lineAmp = Math.round(m.maxLine * Math.pow(ratio, 1.1));
-      const rpm = Math.round(m.maxRpm * Math.pow(ratio, 0.9));
-      const simSpeed = rpmToMph(rpm);
-      const displaySpeed = (gpsSpeedMph !== null && throttle === 0) ? gpsSpeedMph : simSpeed;
-
-      document.getElementById("speedVal").textContent = displaySpeed;
-      document.getElementById("rpmReadout").textContent = `${rpm.toLocaleString()} RPM`;
-      document.getElementById("kwReadout").textContent = `${kw.toFixed(1)} / ${m.maxKw.toFixed(1)} kW`;
-      document.getElementById("powerFill").style.width = `${Math.min(100, (kw / m.maxKw) * 100)}%`;
-
-      document.getElementById("ampBarReadout").textContent = `${phase} / ${m.maxPhase} A`;
-      document.getElementById("ampFill").style.width = `${Math.min(100, (phase / m.maxPhase) * 100)}%`;
-      document.getElementById("lineAmpVal").textContent = `${lineAmp} A`;
-
-      const baseVolt = 102.4;
-      const sag = (kw / 76.0) * 9.2;
-      const currentVolt = baseVolt - sag;
-      document.getElementById("voltVal").textContent = `${currentVolt.toFixed(1)} V`;
-      document.getElementById("socVal").textContent = `${calc26sSoc(currentVolt)}% • 96V Nominal`;
-
-      updatePeaks(kw, phase);
+    function switchCamera() {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      if (facingMode === "user" && !isMirrored) toggleMirror();
+      startCamera();
     }
 
-    async function pushTuneToController() {
-      const m = modes[currentMode];
-      if (!bleTxChar) {
-        logMsg(`Saved ${m.name} (${m.maxKw}kW / ${m.maxPhase}A Phase / ${m.maxLine}A Line) locally. Connect VTB via Bluefy to write to controller.`);
+    function toggleMirror() {
+      isMirrored = !isMirrored;
+      document.getElementById("camVideo").classList.toggle("mirrored", isMirrored);
+      document.getElementById("mirrorBtn").classList.toggle("on", isMirrored);
+    }
+
+    function toggleHud() {
+      hudBurnOn = !hudBurnOn;
+      document.getElementById("hudBtn").classList.toggle("on", hudBurnOn);
+      document.getElementById("hudOverlay").classList.toggle("hidden", !hudBurnOn);
+      document.getElementById("hudBottom").classList.toggle("hidden", !hudBurnOn);
+    }
+
+    function toggleGuides() {
+      guidesOn = !guidesOn;
+      document.getElementById("guidesBtn").classList.toggle("on", guidesOn);
+      document.getElementById("guidesSvg").classList.toggle("hidden", !guidesOn);
+    }
+
+    function updateCamTag() {
+      const side = facingMode === "environment" ? "REAR CAM" : "FRONT CAM";
+      const st = isRecording ? "● REC" : "LIVE";
+      document.getElementById("camLabelTag").textContent = `${side} • ${st}`;
+    }
+
+    // Record Video with Burned-In HUD Canvas
+    function toggleRecording() {
+      if (!camStream) {
+        startCamera().then(() => { if (camStream) startHudRecording(); });
         return;
       }
-      const payload = JSON.stringify({ cmd: "tune", mode: currentMode, kw: m.maxKw, phase: m.maxPhase, line: m.maxLine });
-      await sendPacket(new TextEncoder().encode(payload + "
-"));
-      logMsg(`Sent ${m.name} tune to VTB: ${m.maxKw}kW / ${m.maxPhase}A Phase`);
-    }
-
-    async function sendPacket(bytes) {
-      if (!bleTxChar) return;
-      try {
-        await bleTxChar.writeValue(bytes);
-      } catch (e) {
-        logMsg("BLE write error: " + e.message);
+      if (!isRecording) {
+        startHudRecording();
+      } else {
+        stopHudRecording();
       }
     }
 
+    function startHudRecording() {
+      const video = document.getElementById("camVideo");
+      const canvas = document.getElementById("burnCanvas");
+      canvas.width = video.videoWidth || 1280;
+      canvas.height = video.videoHeight || 720;
+      const ctx = canvas.getContext("2d");
+
+      isRecording = true;
+      document.getElementById("recBtn").textContent = "■ STOP";
+      updateCamTag();
+
+      function drawFrame() {
+        if (!isRecording) return;
+        ctx.save();
+        if (isMirrored) {
+          ctx.translate(canvas.width, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+
+        if (hudBurnOn) {
+          const m = VTB_MODES[currentMode];
+          ctx.fillStyle = "rgba(0,0,0,0.62)";
+          ctx.fillRect(20, canvas.height - 95, 360, 75);
+          ctx.fillStyle = m.color;
+          ctx.fillRect(20, canvas.height - 95, 6, 75);
+
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "900 42px sans-serif";
+          ctx.fillText(`${liveState.mph} MPH`, 38, canvas.height - 46);
+
+          ctx.font = "700 16px sans-serif";
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillText(`${m.name} • ${liveState.volt.toFixed(1)}V • ${liveState.kw.toFixed(1)}kW • ${liveState.phase}A`, 38, canvas.height - 26);
+
+          ctx.fillStyle = "rgba(0,0,0,0.62)";
+          ctx.fillRect(canvas.width - 240, 20, 220, 34);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "700 15px monospace";
+          ctx.fillText(new Date().toLocaleTimeString(), canvas.width - 225, 42);
+        }
+        burnAnimId = requestAnimationFrame(drawFrame);
+      }
+      drawFrame();
+
+      const stream = canvas.captureStream(30);
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) recordedChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: "video/mp4" });
+        const url = URL.createObjectURL(blob);
+        clipCounter++;
+        document.getElementById("clipsPanel").classList.remove("hidden");
+        document.getElementById("clipCount").textContent = `${clipCounter} clip${clipCounter > 1 ? "s" : ""}`;
+        const item = document.createElement("div");
+        item.className = "clip-item";
+        item.innerHTML = `<span>VTB_HUD_Clip_${clipCounter} (${VTB_MODES[currentMode].name})</span><a class="clip-dl" href="${url}" download="VTB_HUD_Clip_${clipCounter}.mp4">SAVE VIDEO</a>`;
+        document.getElementById("clipList").prepend(item);
+      };
+      mediaRecorder.start();
+    }
+
+    function stopHudRecording() {
+      isRecording = false;
+      cancelAnimationFrame(burnAnimId);
+      if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      document.getElementById("recBtn").textContent = "● REC";
+      updateCamTag();
+    }
+
+    // Web Bluetooth Connection
     async function connectBLE() {
       if (!navigator.bluetooth) {
-        logMsg("iOS Safari blocks Web Bluetooth. Open https://dustingilmore.github.io/VTB_App/ in Bluefy or WebBLE on iPhone.");
+        alert("Open https://dustingilmore.github.io/VTB_App/ inside Bluefy or WebBLE on iPhone for live Bluetooth.");
         return;
       }
       try {
-        const UART_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
-        const FFE0_SERVICE = 0xffe0;
-
-        bleDevice = await navigator.bluetooth.requestDevice({
+        const device = await navigator.bluetooth.requestDevice({
           acceptAllDevices: true,
-          optionalServices: [UART_SERVICE, FFE0_SERVICE]
+          optionalServices: ["6e400001-b5a3-f393-e0a9-e50e24dcca9e", 0xffe0]
         });
-
-        const server = await bleDevice.gatt.connect();
-        document.getElementById("bleBtn").classList.add("connected");
-        document.getElementById("bleLabel").textContent = bleDevice.name || "Connected";
-
-        let service;
-        try {
-          service = await server.getPrimaryService(UART_SERVICE);
-          const rxChar = await service.getCharacteristic("6e400003-b5a3-f393-e0a9-e50e24dcca9e");
-          bleTxChar = await service.getCharacteristic("6e400002-b5a3-f393-e0a9-e50e24dcca9e");
-          await rxChar.startNotifications();
-          rxChar.addEventListener("characteristicvaluechanged", handleIncomingBLE);
-        } catch (e) {
-          service = await server.getPrimaryService(FFE0_SERVICE);
-          const char = await service.getCharacteristic(0xffe1);
-          bleTxChar = char;
-          await char.startNotifications();
-          char.addEventListener("characteristicvaluechanged", handleIncomingBLE);
-        }
-        logMsg(`Connected to ${bleDevice.name || "VTB Device"} • Listening for live telemetry...`);
-      } catch (err) {
-        logMsg("BLE Error: " + err.message);
-      }
-    }
-
-    function handleIncomingBLE(event) {
-      const bytes = new Uint8Array(event.target.value.buffer);
-      const text = new TextDecoder().decode(bytes).trim();
-      logMsg("RX: " + (text || Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join(" ")));
-
-      if (text.startsWith("{")) {
-        try {
-          const d = JSON.parse(text);
-          liveBleActive = true;
-          if (typeof d.mode === "number") {
-            const idx = d.mode >= 1 && d.mode <= 5 ? d.mode - 1 : d.mode;
-            setMode(idx, false);
-          }
-          const m = modes[currentMode];
-          if (typeof d.rpm === "number") {
-            document.getElementById("rpmReadout").textContent = `${Math.round(d.rpm).toLocaleString()} RPM`;
-            if (typeof d.mph !== "number") document.getElementById("speedVal").textContent = rpmToMph(d.rpm);
-          }
-          if (typeof d.mph === "number") document.getElementById("speedVal").textContent = Math.round(d.mph);
-          if (typeof d.kw === "number") {
-            document.getElementById("kwReadout").textContent = `${d.kw.toFixed(1)} / ${m.maxKw.toFixed(1)} kW`;
-            document.getElementById("powerFill").style.width = `${Math.min(100, (d.kw / m.maxKw) * 100)}%`;
-          }
-          if (typeof d.phase === "number") {
-            document.getElementById("ampBarReadout").textContent = `${Math.round(d.phase)} / ${m.maxPhase} A`;
-            document.getElementById("ampFill").style.width = `${Math.min(100, (d.phase / m.maxPhase) * 100)}%`;
-          }
-          if (typeof d.line === "number") document.getElementById("lineAmpVal").textContent = `${Math.round(d.line)} A`;
-          if (typeof d.v === "number") {
-            document.getElementById("voltVal").textContent = `${d.v.toFixed(1)} V`;
-            document.getElementById("socVal").textContent = `${calc26sSoc(d.v)}% • 96V Nominal`;
-          }
-          if (typeof d.ctemp === "number") document.getElementById("ctrlTemp").textContent = `${Math.round(d.ctemp)} °F`;
-          if (typeof d.mtemp === "number") document.getElementById("motorTemp").textContent = `${Math.round(d.mtemp)} °F`;
-          if (typeof d.kw === "number" || typeof d.phase === "number") updatePeaks(d.kw || 0, d.phase || 0);
-          return;
-        } catch (e) {}
-      }
-
-      if (text.includes("MODE") || text.includes("mode")) {
-        const match = text.match(/mode["']?\s*[:=]\s*(\d)/i);
-        if (match) {
-          const parsed = parseInt(match[1], 10);
-          const idx = parsed >= 1 && parsed <= 5 ? parsed - 1 : parsed;
-          setMode(idx, false);
-        }
-      } else if (bytes.length >= 4 && (bytes[0] === 0xAA || bytes[0] === 0x55)) {
-        const rawMode = bytes[2];
-        if (rawMode >= 0 && rawMode <= 4) setMode(rawMode, false);
-      }
+        await device.gatt.connect();
+        document.getElementById("bleBtn").classList.add("active");
+        document.getElementById("bleLabel").textContent = device.name || "Connected";
+      } catch (e) {}
     }
 
     setMode(4, false);
