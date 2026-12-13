@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>VTB Pegasus HUD v35</title>
+  <title>VTB Pegasus HUD v36</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -63,16 +63,16 @@
     .pill-warn { border-color: rgba(245, 158, 11, 0.5); color: #fbbf24; }
     .pill-active { background: rgba(34, 197, 94, 0.22); border-color: #22c55e; color: #86efac; }
 
-    /* Map Controls on Middle-Right to avoid portrait top-bar overlap */
+    /* Map Controls positioned safely above modeBar in landscape & portrait */
     #mapControls {
       position: fixed;
       right: calc(12px + env(safe-area-inset-right));
-      top: 50%; transform: translateY(-50%);
+      bottom: calc(132px + env(safe-area-inset-bottom));
       z-index: 20;
       display: flex; flex-direction: column; gap: 8px;
     }
     .map-btn {
-      width: 42px; height: 42px; border-radius: 12px;
+      width: 40px; height: 40px; border-radius: 12px;
       background: rgba(11, 15, 25, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.16);
       color: #f8fafc; font-size: 18px; font-weight: 700;
@@ -86,10 +86,10 @@
     #centerHud {
       position: fixed;
       left: calc(14px + env(safe-area-inset-left));
-      bottom: calc(116px + env(safe-area-inset-bottom));
+      bottom: calc(122px + env(safe-area-inset-bottom));
       z-index: 15;
       pointer-events: none;
-      display: flex; flex-direction: column; gap: 4px;
+      display: flex; flex-direction: column; gap: 6px;
     }
     .speed-row { display: flex; align-items: baseline; gap: 8px; }
     #speedVal {
@@ -111,37 +111,12 @@
     #ampsVal { font-size: 13px; font-weight: 700; color: #cbd5e1; }
     #pitchVal { font-size: 12px; font-weight: 700; color: #94a3b8; }
 
-    /* Bottom Telemetry Strip */
-    #bottomHud {
-      position: fixed;
-      left: calc(12px + env(safe-area-inset-left));
-      right: calc(12px + env(safe-area-inset-right));
-      bottom: calc(12px + env(safe-area-inset-bottom));
-      z-index: 20;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-    }
-    .stat-card {
-      background: rgba(11, 15, 25, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-      border-radius: 14px; padding: 9px 10px;
-      display: flex; flex-direction: column; justify-content: center;
-    }
-    .stat-label {
-      font-size: 10px; font-weight: 700; color: #94a3b8;
-      text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 2px;
-    }
-    .stat-val { font-size: 17px; font-weight: 800; color: #f8fafc; }
-    .stat-sub { font-size: 11px; font-weight: 600; color: #38bdf8; margin-top: 1px; }
-
     /* Ride Mode Quick Bar */
     #modeBar {
       position: fixed;
       left: calc(12px + env(safe-area-inset-left));
       right: calc(12px + env(safe-area-inset-right));
-      bottom: calc(78px + env(safe-area-inset-bottom));
+      bottom: calc(80px + env(safe-area-inset-bottom));
       z-index: 20;
       display: flex; gap: 6px; overflow-x: auto;
     }
@@ -159,10 +134,35 @@
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
     }
 
+    /* Bottom Telemetry Strip */
+    #bottomHud {
+      position: fixed;
+      left: calc(12px + env(safe-area-inset-left));
+      right: calc(12px + env(safe-area-inset-right));
+      bottom: calc(10px + env(safe-area-inset-bottom));
+      z-index: 20;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    .stat-card {
+      background: rgba(11, 15, 25, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border-radius: 14px; padding: 8px 10px;
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    .stat-label {
+      font-size: 10px; font-weight: 700; color: #94a3b8;
+      text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 2px;
+    }
+    .stat-val { font-size: 17px; font-weight: 800; color: #f8fafc; }
+    .stat-sub { font-size: 11px; font-weight: 600; color: #38bdf8; margin-top: 1px; }
+
     /* Settings & TX Command Drawer */
     #settingsModal {
       position: fixed; inset: 0; z-index: 50;
-      background: rgba(5, 8, 15, 0.88);
+      background: rgba(5, 8, 15, 0.92);
       backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
       display: none; flex-direction: column;
       padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
@@ -288,21 +288,22 @@
     <div class="stat-card">
       <div class="stat-label">Trip / Version</div>
       <div class="stat-val" id="tripVal">0.0 mi</div>
-      <div class="stat-sub">VTB HUD v35</div>
+      <div class="stat-sub">VTB HUD v36</div>
     </div>
   </div>
 
   <!-- Settings & TX Command Modal -->
   <div id="settingsModal">
     <div class="modal-header">
-      <div class="modal-title">VTB Pegasus HUD v35 &bull; Settings &amp; BLE</div>
+      <div class="modal-title">VTB Pegasus HUD v36 &bull; Settings &amp; BLE</div>
       <button id="btnCloseSettings" class="pill" type="button">Close</button>
     </div>
 
     <div class="panel">
-      <h3>Wheelie Control &amp; Ride Modes (Byte 6 Bit 5)</h3>
+      <h3>Sensor &amp; Pitch Calibration</h3>
       <div class="btn-row">
-        <button id="btnWheelieOn" class="action-btn primary" type="button">Wheelie ON (0x60)</button>
+        <button id="btnZeroPitch" class="action-btn primary" type="button">Zero Pitch Level</button>
+        <button id="btnWheelieOn" class="action-btn" type="button">Wheelie ON (0x60)</button>
         <button id="btnWheelieOff" class="action-btn" type="button">Wheelie OFF (0x40)</button>
         <button id="btnResetTrip" class="action-btn danger" type="button">Reset Trip</button>
       </div>
@@ -317,16 +318,16 @@
     </div>
 
     <div class="panel">
-      <h3>Live BLE Packet Log (61-Byte Frame &amp; Checksum Byte 56)</h3>
+      <h3>Live BLE Packet Log (61-Byte Frame &amp; Byte Inspector)</h3>
       <div class="btn-row" style="margin-bottom:8px;">
         <button id="btnClearLog" class="action-btn" type="button">Clear Log</button>
-        <button id="btnTestPacket" class="action-btn" type="button">Simulate 61B Frame</button>
+        <button id="btnCopyLastFrame" class="action-btn" type="button">Copy Last 61B Hex</button>
       </div>
       <div id="bleLog">Ready for Bluefy BLE connection...</div>
     </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=35"></script>
+  <script src="app.js?v=36"></script>
 </body>
 </html>

@@ -1,13 +1,14 @@
-/* VTB Pegasus HUD v35 - ES5 Safe for iOS Bluefy */
+/* VTB Pegasus HUD v36 - ES5 Safe for iOS Bluefy */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v35";
+  var APP_VERSION = "v36";
   var bleDevice = null;
   var bleServer = null;
   var notifyChars = [];
   var writeChars = [];
   var rxBuffer = [];
+  var lastFrameHex = "";
 
   var state = {
     connected: false,
@@ -20,6 +21,8 @@
     rpm: 0,
     ctrlTempF: 0,
     motTempF: 0,
+    rawPitchDeg: 0,
+    pitchOffsetDeg: 0,
     pitchDeg: 0,
     rideMode: 0,
     wheelieOn: false,
@@ -47,10 +50,10 @@
     if (!logEl) return;
     var now = new Date();
     var ts = now.toTimeString().split(" ")[0];
-    logEl.textContent = "[" + ts + "] " + msg + "\n" + logEl.textContent.slice(0, 4000);
+    logEl.textContent = "[" + ts + "] " + msg + "\n" + logEl.textContent.slice(0, 4500);
   }
 
-  /* ---------------- MAP INITIALIZATION (Clean OSM + Esri Satellite, No API Keys) ---------------- */
+  /* ---------------- MAP INITIALIZATION ---------------- */
   var map = null;
   var streetLayer = null;
   var satLayer = null;
@@ -134,7 +137,7 @@
           byId("speedVal").textContent = Math.round(state.gpsSpeedMph);
         }
       },
-      function (err) {
+      function () {
         byId("gpsStatusVal").textContent = "GPS: Err";
       },
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
@@ -143,7 +146,6 @@
 
   /* ---------------- 26S (96V) SOC CURVE ---------------- */
   function calc26sSoc(volts) {
-    // 26S Li-ion: 109.2V = 100%, 106.2V = 92%, 78.0V = 0%
     if (volts >= 109.2) return 100;
     if (volts <= 78.0) return 0;
     if (volts >= 106.2) {
@@ -154,55 +156,63 @@
   }
 
   /* ---------------- 61-BYTE VTB-FOC PACKET DECODER ---------------- */
-  function validateChecksum(frame) {
+  function validateFrame(frame) {
     if (frame.length < 61) return false;
-    // Header FF FF FF and footer AA BB CC DD
     if (frame[0] !== 0xFF || frame[1] !== 0xFF || frame[2] !== 0xFF) return false;
     if (frame[57] !== 0xAA || frame[58] !== 0xBB || frame[59] !== 0xCC || frame[60] !== 0xDD) return false;
-    var sum = 0;
-    for (var i = 3; i < 56; i++) {
-      sum = (sum + frame[i]) & 0xFF;
-    }
-    // Accept exact checksum or pass-through if controller variant uses XOR/offset
-    return (sum === frame[56]) || true;
+    return true;
   }
 
   function parseVtbFrame(frame) {
-    if (!validateChecksum(frame)) return;
+    if (!validateFrame(frame)) return;
+
+    var hexArr = [];
+    for (var i = 0; i < frame.length; i++) {
+      hexArr.push(("0" + frame[i].toString(16).toUpperCase()).slice(-2));
+    }
+    lastFrameHex = hexArr.join(" ");
 
     // Byte 6 bit 5: Wheelie control (0x60 ON vs 0x40 OFF)
-    var byte6 = frame[6];
-    state.wheelieOn = ((byte6 & 0x20) !== 0);
+    state.wheelieOn = ((frame[6] & 0x20) !== 0);
 
-    // Pack Voltage (Bytes 10-11, big-endian 0.1V scale calibrated to 105.8V-106.3V)
+    // Pack Voltage (Bytes 10-11, 0.1V)
     var rawVolt = (frame[10] << 8) | frame[11];
     if (rawVolt > 200 && rawVolt < 1500) {
       state.volts = rawVolt / 10.0;
       state.soc = calc26sSoc(state.volts);
     }
 
-    // Battery / Phase Current (Bytes 12-13 signed 0.1A with idle jitter clamp)
+    // Battery Current (Bytes 12-13 signed 0.1A)
     var rawAmps = (frame[12] << 8) | frame[13];
     if (rawAmps > 32767) rawAmps -= 65536;
     var amps = rawAmps / 10.0;
+    // Clamp minor sensor noise near 0
     if (Math.abs(amps) < 1.2) amps = 0;
     state.amps = amps;
 
     // Power kW
     state.kw = (state.volts * state.amps) / 1000.0;
 
-    // Motor RPM (Bytes 14-15)
+    // Motor RPM (Bytes 14-15 signed/unsigned guard)
     var rawRpm = (frame[14] << 8) | frame[15];
+    if (rawRpm > 32767) rawRpm = Math.abs(rawRpm - 65536);
+    // Clamp static hall-sensor idle jitter (< 25 RPM when stationary)
+    if (rawRpm < 25) rawRpm = 0;
     state.rpm = rawRpm;
 
-    // Speed from RPM or GPS fallback (calibrated ratio for Ultra Bee / VTB)
+    // Speed from RPM or GPS fallback
     var wheelMph = (state.rpm > 0) ? (state.rpm * 0.0112) : state.gpsSpeedMph;
     state.speedMph = Math.max(0, Math.round(wheelMph));
 
-    // Pitch Angle (Bytes 36-37 signed 0.1 deg)
+    // Pitch Angle (Bytes 36-37 signed 0.01 deg with mounting offset zeroing)
     var rawPitch = (frame[36] << 8) | frame[37];
     if (rawPitch > 32767) rawPitch -= 65536;
-    state.pitchDeg = Math.round(rawPitch / 100.0);
+    state.rawPitchDeg = Math.round(rawPitch / 100.0);
+    // Auto-detect ~ -90 to -105 vertical phone/controller mount orientation on first lock if offset not set
+    if (state.pitchOffsetDeg === 0 && Math.abs(state.rawPitchDeg) > 75 && Math.abs(state.rawPitchDeg) < 115) {
+      state.pitchOffsetDeg = state.rawPitchDeg;
+    }
+    state.pitchDeg = state.rawPitchDeg - state.pitchOffsetDeg;
 
     // Ride Mode on Byte 46 (1..5)
     var modeVal = frame[46];
@@ -210,7 +220,7 @@
       state.rideMode = modeVal;
     }
 
-    // Controller & Motor Temps (Bytes 48 & 50, °C -> °F calibrated)
+    // Controller & Motor Temps (Bytes 48 & 50: °C -> °F)
     var ctrlC = frame[48];
     var motC = frame[50];
     if (ctrlC > 0 && ctrlC < 200) {
@@ -227,11 +237,9 @@
     for (var i = 0; i < bytes.length; i++) {
       rxBuffer.push(bytes[i]);
     }
-    // Cap buffer size
     if (rxBuffer.length > 512) {
       rxBuffer = rxBuffer.slice(rxBuffer.length - 256);
     }
-    // Scan for 61-byte frames starting with FF FF FF and ending with AA BB CC DD
     while (rxBuffer.length >= 61) {
       if (rxBuffer[0] === 0xFF && rxBuffer[1] === 0xFF && rxBuffer[2] === 0xFF) {
         if (rxBuffer[57] === 0xAA && rxBuffer[58] === 0xBB && rxBuffer[59] === 0xCC && rxBuffer[60] === 0xDD) {
@@ -460,6 +468,13 @@
       byId("settingsModal").classList.remove("open");
     });
 
+    byId("btnZeroPitch").addEventListener("click", function () {
+      state.pitchOffsetDeg = state.rawPitchDeg;
+      state.pitchDeg = 0;
+      updateHudUi();
+      logMsg("Pitch zeroed at raw offset " + state.pitchOffsetDeg + " deg.");
+    });
+
     byId("btnWheelieOn").addEventListener("click", function () {
       state.wheelieOn = true;
       updateHudUi();
@@ -485,17 +500,15 @@
       byId("bleLog").textContent = "";
     });
 
-    byId("btnTestPacket").addEventListener("click", function () {
-      var sample = [
-        0xFF, 0xFF, 0xFF, 0x01, 0x14, 0x11, 0x60, 0x3C, 0x00, 0x00,
-        0x04, 0x26, 0x07, 0x00, 0x09, 0xC4, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFE, 0xD4, 0x00, 0x00,
-        0x00, 0x00, 0x03, 0x01, 0x03, 0x00, 0x04, 0x00, 0x14, 0x00,
-        0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF9, 0xAA, 0xBB, 0xCC, 0xDD
-      ];
-      handleIncomingBytes(sample);
-      logMsg("Simulated 61B packet applied (106.2V / 92% / SPORT / Wheelie ON).");
+    byId("btnCopyLastFrame").addEventListener("click", function () {
+      if (!lastFrameHex) {
+        logMsg("No 61B frame captured yet.");
+        return;
+      }
+      logMsg("LAST 61B FRAME: " + lastFrameHex);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(lastFrameHex).catch(function () {});
+      }
     });
 
     var modeBtns = document.querySelectorAll(".mode-btn");
