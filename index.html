@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="VTB Dash" />
-  <title>Surron VTB Pegasus 96V • v9</title>
+  <title>Surron VTB Pegasus 96V • v10</title>
   <style>
     :root {
       --bg: #05070b;
@@ -28,7 +28,6 @@
       -webkit-tap-highlight-color: transparent;
       -webkit-user-select: none;
       user-select: none;
-      touch-action: manipulation;
     }
 
     html, body {
@@ -85,7 +84,7 @@
       gap: 8px;
       align-items: center;
       position: relative;
-      z-index: 20;
+      z-index: 25;
     }
 
     .top-btn {
@@ -132,7 +131,7 @@
       margin-top: 8px;
       flex-wrap: wrap;
       position: relative;
-      z-index: 20;
+      z-index: 25;
     }
 
     .mini-pill {
@@ -168,7 +167,7 @@
       justify-content: center;
       gap: 10px;
       position: relative;
-      z-index: 20;
+      z-index: 25;
     }
 
     .start-cam-pill {
@@ -187,12 +186,12 @@
     .cam-status-msg {
       font-size: 11px;
       color: #e2e8f0;
-      background: rgba(0, 0, 0, 0.78);
+      background: rgba(0, 0, 0, 0.82);
       padding: 6px 12px;
       border-radius: 10px;
-      max-width: 88%;
+      max-width: 90%;
       text-align: center;
-      border: 1px solid rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.14);
     }
 
     .bottom-hud {
@@ -201,7 +200,7 @@
       gap: 8px;
       align-items: stretch;
       position: relative;
-      z-index: 20;
+      z-index: 25;
     }
 
     .hud-card {
@@ -270,8 +269,8 @@
     .drawer-backdrop {
       position: fixed;
       top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0, 0, 0, 0.8);
-      z-index: 50;
+      background: rgba(0, 0, 0, 0.82);
+      z-index: 60;
       display: flex;
       align-items: flex-end;
     }
@@ -437,29 +436,29 @@
   <div class="hud-layer">
     <div>
       <div class="top-bar">
-        <button type="button" class="top-btn" id="leftTurnBtn" onclick="toggleTurn('left')">◀</button>
-        <button type="button" class="top-btn hibeam-btn" id="hiBeamBtn" onclick="toggleHiBeam()">HI-BEAM</button>
-        <button type="button" class="top-btn" id="rightTurnBtn" onclick="toggleTurn('right')">▶</button>
-        <button type="button" class="top-btn gear-btn" id="gearBtn" onclick="openDrawer()">⚙</button>
+        <div role="button" tabindex="0" class="top-btn" id="leftTurnBtn" data-act="left">◀</div>
+        <div role="button" tabindex="0" class="top-btn hibeam-btn" id="hiBeamBtn" data-act="hibeam">HI-BEAM</div>
+        <div role="button" tabindex="0" class="top-btn" id="rightTurnBtn" data-act="right">▶</div>
+        <div role="button" tabindex="0" class="top-btn gear-btn" id="gearBtn" data-act="drawer">⚙</div>
       </div>
 
       <div class="status-pills">
-        <button type="button" class="mini-pill" onclick="openDrawer()">
+        <div role="button" tabindex="0" class="mini-pill" data-act="drawer">
           <span class="ble-dot" id="bleDot"></span>
           <span id="bleStatusTxt">VTB-FOC</span>
-        </button>
-        <button type="button" class="mini-pill" id="hudModePill" onclick="cycleMode()">BOOST • 76kW / 800A</button>
-        <button type="button" class="mini-pill" id="hudRegenPill" onclick="cycleRegen()">REG 1</button>
+        </div>
+        <div role="button" tabindex="0" class="mini-pill" id="hudModePill" data-act="cycleMode">BOOST • 76kW / 800A</div>
+        <div role="button" tabindex="0" class="mini-pill" id="hudRegenPill" data-act="cycleRegen">REG 1</div>
       </div>
     </div>
 
     <div class="center-area" id="centerCamBox">
-      <button type="button" class="start-cam-pill" onclick="startCamera()">START CAMERA</button>
-      <div class="cam-status-msg" id="camMsg">v9 Ready • Tap START CAMERA or ⚙</div>
+      <div role="button" tabindex="0" class="start-cam-pill" data-act="startCam">START CAMERA</div>
+      <div class="cam-status-msg" id="camMsg">v10 Touch Ready • Tap any button</div>
     </div>
 
     <div class="bottom-hud">
-      <div class="hud-card" onclick="openDrawer()">
+      <div role="button" tabindex="0" class="hud-card" data-act="drawer">
         <div class="card-lbl">BATTERY</div>
         <div class="card-val" id="battPctVal">--%</div>
         <div class="card-sub" id="battVoltSub">96V 26S</div>
@@ -468,12 +467,12 @@
         </div>
       </div>
 
-      <div class="hud-card speed-card" onclick="toggleSpeedUnit()">
+      <div role="button" tabindex="0" class="hud-card speed-card" data-act="speedUnit">
         <div class="card-val" id="speedVal">0</div>
         <div class="card-sub" id="speedUnitLbl">MPH</div>
       </div>
 
-      <div class="hud-card" onclick="resetTrip()">
+      <div role="button" tabindex="0" class="hud-card" data-act="resetTrip">
         <div class="card-lbl">TRIP</div>
         <div class="card-val" id="tripVal">0.0</div>
         <div class="card-sub" id="tripUnitLbl">MI</div>
@@ -481,19 +480,19 @@
     </div>
   </div>
 
-  <div class="drawer-backdrop hidden" id="drawerBackdrop" onclick="if(event.target===this) closeDrawer()">
+  <div class="drawer-backdrop hidden" id="drawerBackdrop" data-act="backdropClose">
     <div class="settings-drawer">
       <div class="drawer-hdr">
-        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600 (v9)</div>
-        <button type="button" class="close-btn" onclick="closeDrawer()">DONE</button>
+        <div class="drawer-title">VTB Pegasus 96V • Aetos V9600 (v10)</div>
+        <div role="button" tabindex="0" class="close-btn" data-act="closeDrawer">DONE</div>
       </div>
 
       <div class="action-row">
-        <button type="button" class="btn-primary" id="connectBtn" onclick="connectVTB()">Connect VTB-FOC BLE</button>
-        <button type="button" class="btn-secondary" id="demoBtn" onclick="toggleDemo()">Demo Sim: OFF</button>
+        <div role="button" tabindex="0" class="btn-primary" style="text-align:center;" id="connectBtn" data-act="connectBle">Connect VTB-FOC BLE</div>
+        <div role="button" tabindex="0" class="btn-secondary" style="text-align:center;" id="demoBtn" data-act="toggleDemo">Demo Sim: OFF</div>
       </div>
 
-      <div class="diag-log" id="diagLog">v9 Loaded • Tap Connect VTB-FOC BLE or Demo Sim: ON</div>
+      <div class="diag-log" id="diagLog">v10 Touch Engine Active • Tap Connect VTB-FOC BLE or Demo Sim</div>
 
       <div class="sec-box">
         <div class="sec-lbl">
@@ -501,11 +500,11 @@
           <span id="modeSpecLbl" style="color:var(--accent)">76.0 kW / 800A Phase</span>
         </div>
         <div class="seg-5" id="modeSegBar">
-          <button type="button" class="seg-btn" onclick="setMode(0, true)">EASYGO</button>
-          <button type="button" class="seg-btn" onclick="setMode(1, true)">ECO</button>
-          <button type="button" class="seg-btn" onclick="setMode(2, true)">SPORT</button>
-          <button type="button" class="seg-btn" onclick="setMode(3, true)">RACE</button>
-          <button type="button" class="seg-btn active" onclick="setMode(4, true)">BOOST</button>
+          <div role="button" tabindex="0" class="seg-btn" data-act="mode" data-val="0">EASYGO</div>
+          <div role="button" tabindex="0" class="seg-btn" data-act="mode" data-val="1">ECO</div>
+          <div role="button" tabindex="0" class="seg-btn" data-act="mode" data-val="2">SPORT</div>
+          <div role="button" tabindex="0" class="seg-btn" data-act="mode" data-val="3">RACE</div>
+          <div role="button" tabindex="0" class="seg-btn active" data-act="mode" data-val="4">BOOST</div>
         </div>
       </div>
 
@@ -515,17 +514,17 @@
           <span id="regenDescLbl">REG 1 • Light</span>
         </div>
         <div class="seg-4" id="regenSegBar">
-          <button type="button" class="seg-btn" onclick="setRegen(0, true)">REG 0</button>
-          <button type="button" class="seg-btn active" onclick="setRegen(1, true)">REG 1</button>
-          <button type="button" class="seg-btn" onclick="setRegen(2, true)">REG 2</button>
-          <button type="button" class="seg-btn" onclick="setRegen(3, true)">REG 3</button>
+          <div role="button" tabindex="0" class="seg-btn" data-act="regen" data-val="0">REG 0</div>
+          <div role="button" tabindex="0" class="seg-btn active" data-act="regen" data-val="1">REG 1</div>
+          <div role="button" tabindex="0" class="seg-btn" data-act="regen" data-val="2">REG 2</div>
+          <div role="button" tabindex="0" class="seg-btn" data-act="regen" data-val="3">REG 3</div>
         </div>
       </div>
 
       <div class="sec-box">
         <div class="sec-lbl">
           <span>Live VTB Telemetry</span>
-          <span id="tempUnitToggle" style="color:var(--accent); cursor:pointer;" onclick="toggleTempUnit()">Unit: °F</span>
+          <span id="tempUnitToggle" style="color:var(--accent); cursor:pointer;" data-act="tempUnit">Unit: °F</span>
         </div>
         <div class="telem-grid">
           <div class="telem-cell">
@@ -552,38 +551,38 @@
           <span>Demo Simulation Throttle</span>
           <span id="demoThrottlePct">0%</span>
         </div>
-        <input type="range" id="demoSlider" min="0" max="100" value="0" oninput="updateDemoThrottle(this.value)" />
+        <input type="range" id="demoSlider" min="0" max="100" value="0" />
       </div>
 
       <div class="sec-box">
         <div class="sec-lbl"><span>Camera & HUD Options</span></div>
         <div class="seg-4">
-          <button type="button" class="seg-btn" onclick="startCamera()">START/RST</button>
-          <button type="button" class="seg-btn" onclick="flipCamera()">FLIP LENS</button>
-          <button type="button" class="seg-btn" id="mirrorOptBtn" onclick="toggleMirror()">MIRROR</button>
-          <button type="button" class="seg-btn" id="guidesOptBtn" onclick="toggleGuides()">GUIDES</button>
+          <div role="button" tabindex="0" class="seg-btn" data-act="startCam">START/RST</div>
+          <div role="button" tabindex="0" class="seg-btn" data-act="flipCam">FLIP LENS</div>
+          <div role="button" tabindex="0" class="seg-btn" id="mirrorOptBtn" data-act="mirrorCam">MIRROR</div>
+          <div role="button" tabindex="0" class="seg-btn" id="guidesOptBtn" data-act="guidesCam">GUIDES</div>
         </div>
       </div>
 
       <div class="sec-box">
         <div class="sec-lbl"><span>Speed Source & Ultra Bee Gearing</span></div>
         <div class="seg-3">
-          <button type="button" class="seg-btn active" id="srcAuto" onclick="setSpeedSource('AUTO')">AUTO</button>
-          <button type="button" class="seg-btn" id="srcVtb" onclick="setSpeedSource('VTB')">VTB RPM</button>
-          <button type="button" class="seg-btn" id="srcGps" onclick="setSpeedSource('GPS')">GPS</button>
+          <div role="button" tabindex="0" class="seg-btn active" id="srcAuto" data-act="spdSrc" data-val="AUTO">AUTO</div>
+          <div role="button" tabindex="0" class="seg-btn" id="srcVtb" data-act="spdSrc" data-val="VTB">VTB RPM</div>
+          <div role="button" tabindex="0" class="seg-btn" id="srcGps" data-act="spdSrc" data-val="GPS">GPS</div>
         </div>
         <div class="gear-inputs">
           <div class="g-field">
             <label>FRONT T</label>
-            <input type="number" id="frontT" value="13" onchange="saveGearing()" />
+            <input type="number" id="frontT" value="13" />
           </div>
           <div class="g-field">
             <label>REAR T</label>
-            <input type="number" id="rearT" value="54" onchange="saveGearing()" />
+            <input type="number" id="rearT" value="54" />
           </div>
           <div class="g-field">
             <label>TIRE OD (IN)</label>
-            <input type="number" id="tireOd" value="25.5" step="0.1" onchange="saveGearing()" />
+            <input type="number" id="tireOd" value="25.5" step="0.1" />
           </div>
         </div>
       </div>
@@ -634,12 +633,68 @@
     var bleDevice = null;
     var bleTxChar = null;
     var lastCoords = null;
+    var lastTapTime = 0;
 
     function logDiag(msg) {
       var el = document.getElementById("diagLog");
       if (el) el.textContent = msg;
       var cm = document.getElementById("camMsg");
       if (cm) cm.textContent = msg;
+    }
+
+    // Unified global Touch + Click router (fixes iOS WKWebView / Bluefy tap blocking)
+    function handleAction(target, rawEvent) {
+      var el = target;
+      while (el && el !== document.body) {
+        var act = el.getAttribute("data-act");
+        if (act) {
+          var now = Date.now();
+          if (now - lastTapTime < 220) return;
+          lastTapTime = now;
+
+          if (act === "backdropClose") {
+            if (target.id === "drawerBackdrop") closeDrawer();
+            return;
+          }
+
+          var val = el.getAttribute("data-val");
+          runCommand(act, val);
+          return;
+        }
+        el = el.parentElement;
+      }
+    }
+
+    document.addEventListener("touchend", function(e) {
+      if (e.target && (e.target.tagName === "INPUT")) return;
+      handleAction(e.target, e);
+    }, { passive: true });
+
+    document.addEventListener("click", function(e) {
+      if (e.target && (e.target.tagName === "INPUT")) return;
+      handleAction(e.target, e);
+    });
+
+    function runCommand(act, val) {
+      if (act === "left") toggleTurn("left");
+      else if (act === "right") toggleTurn("right");
+      else if (act === "hibeam") toggleHiBeam();
+      else if (act === "drawer") openDrawer();
+      else if (act === "closeDrawer") closeDrawer();
+      else if (act === "cycleMode") setMode((state.mode + 1) % VTB_MODES.length, true);
+      else if (act === "cycleRegen") setRegen((state.regen + 1) % 4, true);
+      else if (act === "mode") setMode(parseInt(val, 10), true);
+      else if (act === "regen") setRegen(parseInt(val, 10), true);
+      else if (act === "startCam") startCamera();
+      else if (act === "flipCam") { facingMode = facingMode === "environment" ? "user" : "environment"; startCamera(); }
+      else if (act === "mirrorCam") toggleMirror();
+      else if (act === "guidesCam") toggleGuides();
+      else if (act === "connectBle") connectVTB();
+      else if (act === "toggleDemo") toggleDemo();
+      else if (act === "speedUnit") toggleSpeedUnit();
+      else if (act === "tempUnit") toggleTempUnit();
+      else if (act === "resetTrip") { state.tripMiles = 0; renderHUD(); }
+      else if (act === "spdSrc") setSpeedSource(val);
     }
 
     function toggleTurn(side) {
@@ -652,12 +707,14 @@
       }
       document.getElementById("leftTurnBtn").classList.toggle("turn-active", state.leftTurn);
       document.getElementById("rightTurnBtn").classList.toggle("turn-active", state.rightTurn);
+      logDiag("Turn signal: " + (state.leftTurn ? "LEFT" : (state.rightTurn ? "RIGHT" : "OFF")));
       sendBleJson({ left: state.leftTurn ? 1 : 0, right: state.rightTurn ? 1 : 0 });
     }
 
     function toggleHiBeam() {
       state.hiBeam = !state.hiBeam;
       document.getElementById("hiBeamBtn").classList.toggle("hibeam-active", state.hiBeam);
+      logDiag("Hi-Beam: " + (state.hiBeam ? "ON" : "OFF"));
       sendBleJson({ hibeam: state.hiBeam ? 1 : 0 });
     }
 
@@ -678,14 +735,11 @@
       }
       document.getElementById("modeSpecLbl").textContent = m.kw.toFixed(1) + " kW / " + m.phase + "A Phase";
       document.getElementById("hudModePill").textContent = m.name + " • " + m.kw.toFixed(0) + "kW / " + m.phase + "A";
+      logDiag("Mode: " + m.name + " (" + m.kw + "kW / " + m.phase + "A)");
       if (state.demoMode) updateDemoThrottle(state.demoThrottle);
       if (sendBle) {
         sendBleBytes(new Uint8Array([0xAA, 0x01, idx, (0xAA ^ 0x01 ^ idx)]));
       }
-    }
-
-    function cycleMode() {
-      setMode((state.mode + 1) % VTB_MODES.length, true);
     }
 
     function setRegen(lvl, sendBle) {
@@ -696,13 +750,10 @@
       }
       document.getElementById("regenDescLbl").textContent = REGEN_LABELS[lvl];
       document.getElementById("hudRegenPill").textContent = "REG " + lvl;
+      logDiag("Regen: REG " + lvl);
       if (sendBle) {
         sendBleBytes(new Uint8Array([0xAA, 0x02, lvl, (0xAA ^ 0x02 ^ lvl)]));
       }
-    }
-
-    function cycleRegen() {
-      setRegen((state.regen + 1) % 4, true);
     }
 
     function toggleSpeedUnit() {
@@ -715,11 +766,6 @@
     function toggleTempUnit() {
       state.tempUnit = state.tempUnit === "F" ? "C" : "F";
       document.getElementById("tempUnitToggle").textContent = "Unit: °" + state.tempUnit;
-      renderHUD();
-    }
-
-    function resetTrip() {
-      state.tripMiles = 0;
       renderHUD();
     }
 
@@ -737,6 +783,9 @@
       state.tireOd = parseFloat(document.getElementById("tireOd").value) || 25.5;
       renderHUD();
     }
+    document.getElementById("frontT").addEventListener("change", saveGearing);
+    document.getElementById("rearT").addEventListener("change", saveGearing);
+    document.getElementById("tireOd").addEventListener("change", saveGearing);
 
     function rpmToMph(rpm) {
       var reduction = state.primaryRatio * (state.rearT / state.frontT);
@@ -749,7 +798,8 @@
       document.getElementById("demoBtn").textContent = "Demo Sim: " + (state.demoMode ? "ON" : "OFF");
       document.getElementById("demoThrottleBox").classList.toggle("hidden", !state.demoMode);
       if (state.demoMode) {
-        updateDemoThrottle(state.demoThrottle);
+        updateDemoThrottle(state.demoThrottle || 35);
+        document.getElementById("demoSlider").value = state.demoThrottle;
       } else if (!state.bleConnected) {
         state.volts = null;
         state.kw = 0;
@@ -770,6 +820,10 @@
       state.volts = parseFloat((103.6 - (state.kw / 76.0) * 9.0).toFixed(1));
       renderHUD();
     }
+
+    document.getElementById("demoSlider").addEventListener("input", function(e) {
+      updateDemoThrottle(e.target.value);
+    });
 
     function renderHUD() {
       if (state.volts === null) {
@@ -806,9 +860,9 @@
     }
 
     function startCamera() {
-      logDiag("Requesting camera...");
+      logDiag("Requesting camera permission...");
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        logDiag("Camera API unavailable. Check iPhone Settings > Bluefy > Camera.");
+        logDiag("Camera blocked by iOS WebView. Check iPhone Settings > Bluefy > Camera.");
         return;
       }
       if (camStream) {
@@ -833,11 +887,6 @@
         });
     }
 
-    function flipCamera() {
-      facingMode = facingMode === "environment" ? "user" : "environment";
-      startCamera();
-    }
-
     function toggleMirror() {
       isMirrored = !isMirrored;
       document.getElementById("camFeed").classList.toggle("mirrored", isMirrored);
@@ -855,7 +904,7 @@
         logDiag("navigator.bluetooth unavailable. Open in Bluefy.");
         return;
       }
-      logDiag("Scanning for VTB-FOC...");
+      logDiag("Opening Bluefy Bluetooth scanner...");
       var UART = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
       var FFE0 = 0xffe0;
 
