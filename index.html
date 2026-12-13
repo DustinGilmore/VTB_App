@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>VTB Pegasus HUD v43</title>
+  <title>VTB Pegasus HUD v44</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -45,7 +45,6 @@
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
     }
 
-    /* Bleed past iOS safe areas on all 4 sides */
     #viewport {
       position: fixed;
       top: calc(-1 * env(safe-area-inset-top, 0px));
@@ -417,7 +416,7 @@
   <div id="settingsModal">
     <div class="modal-inner">
       <div class="modal-header">
-        <div class="modal-title">VTB Pegasus HUD v43 &bull; Settings</div>
+        <div class="modal-title">VTB Pegasus HUD v44 &bull; Settings</div>
         <button id="btnCloseSettings" class="pill" type="button">Close</button>
       </div>
 
@@ -433,12 +432,21 @@
       </div>
 
       <div class="section-card">
+        <div class="section-title">Route Tracker &amp; Trip</div>
+        <div class="helper-text" id="routeStatsText">Route Breadcrumb: Active (0 points)</div>
+        <div class="btn-row">
+          <button id="btnRouteToggle" class="action-btn" type="button">Route Track: ON</button>
+          <button id="btnClearRoute" class="action-btn" type="button">Clear Route &amp; Trip</button>
+          <button id="btnExportGpx" class="action-btn" type="button">Export GPX</button>
+        </div>
+      </div>
+
+      <div class="section-card">
         <div class="section-title">Wheelie &amp; Calibration</div>
         <div class="btn-row">
           <button id="btnWheelieOn" class="action-btn" type="button">Wheelie ON</button>
           <button id="btnWheelieOff" class="action-btn" type="button">Wheelie OFF</button>
           <button id="btnZeroPitch" class="action-btn" type="button">Zero Pitch</button>
-          <button id="btnResetTrip" class="action-btn" type="button">Reset Trip</button>
         </div>
       </div>
 
@@ -476,6 +484,6 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=43"></script>
+  <script src="app.js?v=44"></script>
 </body>
 </html>

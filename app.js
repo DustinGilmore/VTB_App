@@ -1,8 +1,8 @@
-/* VTB Pegasus HUD v43 - True Edge-to-Edge Viewport + visualViewport Sync */
+/* VTB Pegasus HUD v44 - Restored GPS Route Breadcrumb Tracker + GPX Export + Clean HUD */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v43";
+  var APP_VERSION = "v44";
   var bleDevice = null;
   var bleServer = null;
   var notifyChars = [];
@@ -27,6 +27,8 @@
     connected: false,
     viewMode: "map",
     camMirrored: false,
+    routeTracking: true,
+    routePoints: [],
     speedMph: 0,
     gpsSpeedMph: 0,
     volts: 0,
@@ -84,27 +86,67 @@
     logEl.textContent = "[" + ts + "] " + msg + "\n" + logEl.textContent.slice(0, 5000);
   }
 
-  /* ---------------- MAP INITIALIZATION + FULL-BLEED VIEWPORT SYNC ---------------- */
+  /* ---------------- MAP & ROUTE BREADCRUMB TRACKER ---------------- */
   var map = null;
   var streetLayer = null;
   var satLayer = null;
   var riderMarker = null;
+  var routePolyline = null;
+  var routeStartMarker = null;
 
   function refreshViewportSize() {
     var vp = byId("viewport");
-    if (vp) {
-      var w = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0, window.screen.width || 0);
-      var h = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
-      if (window.visualViewport) {
-        w = Math.max(w, Math.ceil(window.visualViewport.width));
-        h = Math.max(h, Math.ceil(window.visualViewport.height));
-      }
-      vp.style.width = w + "px";
-      vp.style.height = h + "px";
+    if (vp && window.visualViewport) {
+      vp.style.width = Math.max(window.innerWidth, window.visualViewport.width) + "px";
+      vp.style.height = Math.max(window.innerHeight, window.visualViewport.height) + "px";
     }
     if (map && state.viewMode === "map") {
       map.invalidateSize({ animate: false });
     }
+  }
+
+  function saveRouteStorage() {
+    try {
+      localStorage.setItem("vtb_route_v44", JSON.stringify({
+        tripMiles: state.tripMiles,
+        points: state.routePoints.slice(-2000)
+      }));
+    } catch (e) {}
+  }
+
+  function updateRouteStatsUi() {
+    var status = state.routeTracking ? "Recording" : "Paused";
+    setText("routeStatsText", "Route Breadcrumb: " + status + " (" + state.routePoints.length + " pts, " + state.tripMiles.toFixed(2) + " mi)");
+  }
+
+  function restoreRouteStorage() {
+    try {
+      var raw = localStorage.getItem("vtb_route_v44");
+      if (!raw) return;
+      var data = JSON.parse(raw);
+      if (data && Array.isArray(data.points) && data.points.length > 0) {
+        state.routePoints = data.points;
+        state.tripMiles = typeof data.tripMiles === "number" ? data.tripMiles : 0;
+        setText("tripVal", state.tripMiles.toFixed(1) + " mi");
+        var latLngs = [];
+        for (var i = 0; i < state.routePoints.length; i++) {
+          latLngs.push([state.routePoints[i].lat, state.routePoints[i].lon]);
+        }
+        if (routePolyline) {
+          routePolyline.setLatLngs(latLngs);
+        }
+        if (latLngs.length > 0 && map) {
+          routeStartMarker = L.circleMarker(latLngs[0], {
+            radius: 5,
+            fillColor: "#22c55e",
+            color: "#ffffff",
+            weight: 1.5,
+            fillOpacity: 0.95
+          }).addTo(map);
+        }
+        updateRouteStatsUi();
+      }
+    } catch (e) {}
   }
 
   function initMap() {
@@ -131,6 +173,13 @@
 
     streetLayer.addTo(map);
 
+    routePolyline = L.polyline([], {
+      color: "#38bdf8",
+      weight: 4,
+      opacity: 0.9,
+      lineJoin: "round"
+    }).addTo(map);
+
     riderMarker = L.circleMarker([38.2431, -93.3821], {
       radius: 8,
       fillColor: "#38bdf8",
@@ -144,9 +193,53 @@
       state.followGps = false;
     });
 
+    restoreRouteStorage();
     refreshViewportSize();
     setTimeout(refreshViewportSize, 150);
     setTimeout(refreshViewportSize, 600);
+  }
+
+  function clearRouteAndTrip() {
+    state.routePoints = [];
+    state.tripMiles = 0;
+    setText("tripVal", "0.0 mi");
+    if (routePolyline) {
+      routePolyline.setLatLngs([]);
+    }
+    if (routeStartMarker && map) {
+      map.removeLayer(routeStartMarker);
+      routeStartMarker = null;
+    }
+    saveRouteStorage();
+    updateRouteStatsUi();
+    logMsg("Route track & trip odometer cleared.");
+  }
+
+  function exportGpx() {
+    if (state.routePoints.length === 0) {
+      logMsg("No route points recorded yet to export.");
+      return;
+    }
+    var lines = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<gpx version="1.1" creator="VTB Pegasus HUD">',
+      '  <trk><name>VTB Ride ' + new Date().toISOString().slice(0, 10) + '</name><trkseg>'
+    ];
+    for (var i = 0; i < state.routePoints.length; i++) {
+      var pt = state.routePoints[i];
+      lines.push('    <trkpt lat="' + pt.lat.toFixed(6) + '" lon="' + pt.lon.toFixed(6) + '"><time>' + new Date(pt.t).toISOString() + '</time></trkpt>');
+    }
+    lines.push('  </trkseg></trk></gpx>');
+    var blob = new Blob([lines.join("\n")], { type: "application/gpx+xml" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "vtb-route-" + Date.now() + ".gpx";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    logMsg("Exported GPX (" + state.routePoints.length + " points).");
   }
 
   /* ---------------- REAR CAMERA HANDLER ---------------- */
@@ -184,7 +277,6 @@
           video.play().catch(function () {});
         }
         if (overlay) overlay.style.display = "none";
-        refreshViewportSize();
         logMsg("Rear camera active.");
       })
       .catch(function (err) {
@@ -234,7 +326,7 @@
     }
   }
 
-  /* ---------------- GPS TRACKING ---------------- */
+  /* ---------------- GPS TRACKING + BREADCRUMB RECORDING ---------------- */
   function haversineMiles(lat1, lon1, lat2, lon2) {
     var R = 3958.8;
     var dLat = (lat2 - lat1) * Math.PI / 180;
@@ -258,13 +350,38 @@
         var spdMps = pos.coords.speed;
         state.gpsSpeedMph = (spdMps !== null && !isNaN(spdMps) && spdMps >= 0) ? (spdMps * 2.23694) : 0;
 
-        if (state.lastPos) {
+        var movedEnough = false;
+        if (!state.lastPos) {
+          movedEnough = true;
+        } else {
           var dist = haversineMiles(state.lastPos.lat, state.lastPos.lon, lat, lon);
           if (dist > 0.002 && dist < 1.0) {
-            state.tripMiles += dist;
-            setText("tripVal", state.tripMiles.toFixed(1) + " mi");
+            movedEnough = true;
+            if (state.routeTracking) {
+              state.tripMiles += dist;
+              setText("tripVal", state.tripMiles.toFixed(1) + " mi");
+            }
           }
         }
+
+        if (movedEnough && state.routeTracking) {
+          state.routePoints.push({ lat: lat, lon: lon, t: Date.now() });
+          if (routePolyline) {
+            routePolyline.addLatLng([lat, lon]);
+          }
+          if (state.routePoints.length === 1 && map && !routeStartMarker) {
+            routeStartMarker = L.circleMarker([lat, lon], {
+              radius: 5,
+              fillColor: "#22c55e",
+              color: "#ffffff",
+              weight: 1.5,
+              fillOpacity: 0.95
+            }).addTo(map);
+          }
+          saveRouteStorage();
+          updateRouteStatsUi();
+        }
+
         state.lastPos = { lat: lat, lon: lon };
         setText("gpsStatusVal", "Lock");
 
@@ -661,6 +778,15 @@
       setViewMode(state.viewMode === "map" ? "cam" : "map");
     });
 
+    onClick("btnRouteToggle", function () {
+      state.routeTracking = !state.routeTracking;
+      setText("btnRouteToggle", state.routeTracking ? "Route Track: ON" : "Route Track: PAUSED");
+      updateRouteStatsUi();
+    });
+
+    onClick("btnClearRoute", clearRouteAndTrip);
+    onClick("btnExportGpx", exportGpx);
+
     onClick("btnCamMirror", function () {
       state.camMirrored = !state.camMirrored;
       var camEl = byId("rearCam");
@@ -772,12 +898,6 @@
       sendControlState(state.rideMode, false);
     });
 
-    onClick("btnResetTrip", function () {
-      state.tripMiles = 0;
-      setText("tripVal", "0.0 mi");
-      logMsg("Trip odometer reset.");
-    });
-
     onClick("btnSendHex", function () {
       var inp = byId("txHexInput");
       if (inp && inp.value) sendHexFrame(inp.value);
@@ -834,6 +954,7 @@
     initGps();
     bindEvents();
     updateHudUi();
-    logMsg("VTB Pegasus HUD " + APP_VERSION + " initialized.");
+    updateRouteStatsUi();
+    logMsg("VTB Pegasus HUD " + APP_VERSION + " initialized (Route Breadcrumb + Fullscreen HUD).");
   });
 })();
