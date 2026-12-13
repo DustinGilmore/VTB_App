@@ -1,8 +1,8 @@
-/* VTB Pegasus HUD v39 - Anti-Disconnect BLE + Auto-Reconnect + Safe TX */
+/* VTB Pegasus HUD v41 - Minimalist Top/Bottom HUD + Map/RearCam Toggle + Settings Drive Modes */
 (function () {
   "use strict";
 
-  var APP_VERSION = "v39";
+  var APP_VERSION = "v41";
   var bleDevice = null;
   var bleServer = null;
   var notifyChars = [];
@@ -12,6 +12,7 @@
   var lastFrameHex = "";
   var reconnectTimer = null;
   var manualDisconnect = false;
+  var camStream = null;
 
   var DEFAULT_TEMPLATE = [
     0xFF, 0xFF, 0xFF, 0x01, 0x14, 0x11, 0x40, 0x3C, 0x00, 0x00,
@@ -24,6 +25,8 @@
 
   var state = {
     connected: false,
+    viewMode: "map",
+    camMirrored: false,
     speedMph: 0,
     gpsSpeedMph: 0,
     volts: 0,
@@ -43,9 +46,9 @@
     followGps: true,
     darkMap: true,
     satellite: false,
-    txArmed: false,         // Safe default: prevents writing unknown frames that drop BLE
-    onlyPrimaryUart: true,  // Only target UART serial characteristic (ffe1/fff1/nus rx)
-    useFull61Tx: false      // Short command frame by default when TX is armed
+    txArmed: false,
+    onlyPrimaryUart: true,
+    useFull61Tx: false
   };
 
   var MODE_NAMES = {
@@ -58,6 +61,11 @@
 
   function byId(id) {
     return document.getElementById(id);
+  }
+
+  function setText(id, text) {
+    var el = byId(id);
+    if (el) el.textContent = text;
   }
 
   function bytesToHex(arr) {
@@ -76,7 +84,7 @@
     logEl.textContent = "[" + ts + "] " + msg + "\n" + logEl.textContent.slice(0, 5000);
   }
 
-  /* ---------------- MAP INITIALIZATION ---------------- */
+  /* ---------------- MAP INITIALIZATION (PINCH-TO-ZOOM ENABLED) ---------------- */
   var map = null;
   var streetLayer = null;
   var satLayer = null;
@@ -89,7 +97,11 @@
     }
     map = L.map("map", {
       zoomControl: false,
-      attributionControl: false
+      attributionControl: false,
+      touchZoom: true,
+      scrollWheelZoom: true,
+      doubleClickZoom: true,
+      dragging: true
     }).setView([38.2431, -93.3821], 15);
 
     streetLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -116,6 +128,92 @@
     });
   }
 
+  /* ---------------- REAR CAMERA HANDLER ---------------- */
+  function startRearCamera() {
+    var video = byId("rearCam");
+    var overlay = byId("camStatusOverlay");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (overlay) {
+        overlay.style.display = "block";
+        overlay.textContent = "Camera API unavailable (requires HTTPS in Bluefy).";
+      }
+      logMsg("getUserMedia unavailable.");
+      return;
+    }
+
+    if (overlay) {
+      overlay.style.display = "block";
+      overlay.textContent = "Starting rear camera...";
+    }
+
+    var constraints = {
+      audio: false,
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      }
+    };
+
+    navigator.mediaDevices.getUserMedia(constraints)
+      .then(function (stream) {
+        camStream = stream;
+        if (video) {
+          video.srcObject = stream;
+          video.play().catch(function () {});
+        }
+        if (overlay) overlay.style.display = "none";
+        logMsg("Rear camera active.");
+      })
+      .catch(function (err) {
+        if (overlay) {
+          overlay.style.display = "block";
+          overlay.textContent = "Camera error: " + err.message;
+        }
+        logMsg("Camera error: " + err.message);
+      });
+  }
+
+  function stopRearCamera() {
+    var video = byId("rearCam");
+    var overlay = byId("camStatusOverlay");
+    if (camStream) {
+      var tracks = camStream.getTracks();
+      for (var i = 0; i < tracks.length; i++) {
+        tracks[i].stop();
+      }
+      camStream = null;
+    }
+    if (video) {
+      video.srcObject = null;
+    }
+    if (overlay) {
+      overlay.style.display = "none";
+    }
+  }
+
+  function setViewMode(mode) {
+    state.viewMode = mode;
+    var mapEl = byId("map");
+    var camEl = byId("rearCam");
+    var btn = byId("btnViewToggle");
+
+    if (mode === "cam") {
+      if (mapEl) mapEl.style.display = "none";
+      if (camEl) camEl.style.display = "block";
+      if (btn) btn.textContent = "View: Cam";
+      startRearCamera();
+    } else {
+      stopRearCamera();
+      if (camEl) camEl.style.display = "none";
+      if (mapEl) mapEl.style.display = "block";
+      if (btn) btn.textContent = "View: Map";
+      if (map) {
+        setTimeout(function () { map.invalidateSize(); }, 50);
+      }
+    }
+  }
+
   /* ---------------- GPS TRACKING ---------------- */
   function haversineMiles(lat1, lon1, lat2, lon2) {
     var R = 3958.8;
@@ -130,7 +228,7 @@
 
   function initGps() {
     if (!navigator.geolocation) {
-      byId("gpsStatusVal").textContent = "GPS: N/A";
+      setText("gpsStatusVal", "N/A");
       return;
     }
     navigator.geolocation.watchPosition(
@@ -144,24 +242,24 @@
           var dist = haversineMiles(state.lastPos.lat, state.lastPos.lon, lat, lon);
           if (dist > 0.002 && dist < 1.0) {
             state.tripMiles += dist;
-            byId("tripVal").textContent = state.tripMiles.toFixed(1) + " mi";
+            setText("tripVal", state.tripMiles.toFixed(1) + " mi");
           }
         }
         state.lastPos = { lat: lat, lon: lon };
-        byId("gpsStatusVal").textContent = "GPS: Lock";
+        setText("gpsStatusVal", "Lock");
 
         if (riderMarker) {
           riderMarker.setLatLng([lat, lon]);
         }
-        if (map && state.followGps) {
+        if (map && state.followGps && state.viewMode === "map") {
           map.setView([lat, lon], map.getZoom());
         }
         if (!state.connected) {
-          byId("speedVal").textContent = Math.round(state.gpsSpeedMph);
+          setText("speedVal", Math.round(state.gpsSpeedMph));
         }
       },
       function () {
-        byId("gpsStatusVal").textContent = "GPS: Err";
+        setText("gpsStatusVal", "Err");
       },
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
     );
@@ -200,49 +298,40 @@
     lastFrameBytes = frame.slice(0);
     lastFrameHex = bytesToHex(frame);
 
-    // Byte 6 bit 5: Wheelie control (0x60 = ON, 0x40 = OFF)
     state.wheelieOn = ((frame[6] & 0x20) !== 0);
 
-    // Bytes 10-11: Pack Voltage in 0.1V
     var rawVolt = (frame[10] << 8) | frame[11];
     if (rawVolt > 200 && rawVolt < 1500) {
       state.volts = rawVolt / 10.0;
       state.soc = calc26sSoc(state.volts);
     }
 
-    // Bytes 16-17: Live Phase/Battery Current in 0.1A
     var rawAmps = (frame[16] << 8) | frame[17];
     if (rawAmps > 32767) rawAmps -= 65536;
     var amps = rawAmps / 10.0;
     if (Math.abs(amps) < 1.0) amps = 0;
     state.amps = amps;
 
-    // Power kW
     state.kw = (state.volts * state.amps) / 1000.0;
 
-    // Bytes 18-19: Live Motor RPM
     var rawRpm = (frame[18] << 8) | frame[19];
     if (rawRpm > 32767) rawRpm = Math.abs(rawRpm - 65536);
     if (rawRpm < 15) rawRpm = 0;
     state.rpm = rawRpm;
 
-    // Speed from RPM or GPS fallback
     var wheelMph = (state.rpm > 0) ? (state.rpm * 0.0112) : state.gpsSpeedMph;
     state.speedMph = Math.max(0, Math.round(wheelMph));
 
-    // Bytes 38-39: Pitch Angle (signed / 200)
     var rawPitch = (frame[38] << 8) | frame[39];
     if (rawPitch > 32767) rawPitch -= 65536;
     state.rawPitchDeg = Math.round(rawPitch / 200.0);
     state.pitchDeg = state.rawPitchDeg - state.pitchOffsetDeg;
 
-    // Byte 46: Active Ride Mode (1..5)
     var modeVal = frame[46];
     if (modeVal >= 1 && modeVal <= 5) {
       state.rideMode = modeVal;
     }
 
-    // Bytes 48 & 50: Controller & Motor Temps with -66°C sensor offset
     var ctrlC = frame[48] - 66;
     var motC = frame[50] - 66;
     if (ctrlC > -40 && ctrlC < 160) {
@@ -278,33 +367,35 @@
   }
 
   function updateHudUi() {
-    byId("speedVal").textContent = state.speedMph;
-    byId("kwVal").textContent = state.kw.toFixed(1) + " kW";
-    byId("ampsVal").textContent = state.amps.toFixed(1) + " A";
-    byId("pitchVal").textContent = "Pitch " + state.pitchDeg + "\u00B0";
+    setText("speedVal", state.speedMph);
+    setText("kwVal", state.kw.toFixed(1) + " kW");
+    setText("ampsVal", state.amps.toFixed(1) + "A");
+    setText("pitchVal", state.pitchDeg + "\u00B0");
 
     if (state.volts > 0) {
-      byId("battPctVal").textContent = state.soc + "%";
-      byId("voltVal").textContent = state.volts.toFixed(1) + " V";
+      setText("battPctVal", state.soc + "%");
+      setText("voltVal", state.volts.toFixed(1) + "V");
     }
     if (state.ctrlTempF !== 0) {
-      byId("ctrlTempVal").textContent = state.ctrlTempF + "\u00B0F";
+      setText("ctrlTempVal", state.ctrlTempF + "\u00B0F");
     }
     if (state.motTempF !== 0) {
-      byId("motTempVal").textContent = state.motTempF + "\u00B0F";
+      setText("motTempVal", state.motTempF + "\u00B0F");
     }
-    byId("rpmVal").textContent = state.rpm + " RPM";
+    setText("rpmVal", state.rpm);
 
     var modeName = MODE_NAMES[state.rideMode] || "--";
-    byId("activeModeBadge").textContent = "MODE: " + modeName;
+    setText("activeModeBadge", "MODE: " + modeName);
 
     var wBadge = byId("wheelieBadge");
-    if (state.wheelieOn) {
-      wBadge.innerHTML = "<span>WHEELIE: ON</span>";
-      wBadge.className = "pill pill-active";
-    } else {
-      wBadge.innerHTML = "<span>WHEELIE: OFF</span>";
-      wBadge.className = "pill";
+    if (wBadge) {
+      if (state.wheelieOn) {
+        wBadge.innerHTML = "<span>WHEELIE: ON</span>";
+        wBadge.className = "pill pill-active";
+      } else {
+        wBadge.innerHTML = "<span>WHEELIE: OFF</span>";
+        wBadge.className = "pill";
+      }
     }
 
     var modeBtns = document.querySelectorAll(".mode-btn");
@@ -349,8 +440,6 @@
 
     var payload = new Uint8Array(byteArray);
     var hexReadable = bytesToHex(byteArray);
-
-    // Send only to the first matched UART TX characteristic in 20-byte paced chunks
     var ch = targets[0];
     var chunkSize = 20;
     var offset = 0;
@@ -420,18 +509,18 @@
   function setBleUi(status, label) {
     var dot = byId("bleDot");
     var txt = byId("bleText");
-    dot.className = "dot";
+    if (dot) dot.className = "dot";
     if (status === "connected") {
       state.connected = true;
-      dot.classList.add("connected");
-      txt.textContent = label || "VTB-FOC Live";
+      if (dot) dot.classList.add("connected");
+      if (txt) txt.textContent = label || "VTB-FOC Live";
     } else if (status === "reconnecting") {
       state.connected = false;
-      dot.classList.add("reconnecting");
-      txt.textContent = label || "Reconnecting...";
+      if (dot) dot.classList.add("reconnecting");
+      if (txt) txt.textContent = label || "Reconnecting...";
     } else {
       state.connected = false;
-      txt.textContent = label || "Connect VTB-FOC";
+      if (txt) txt.textContent = label || "Connect VTB-FOC";
     }
   }
 
@@ -525,7 +614,7 @@
       logMsg("Selected: " + (device.name || "Unknown VTB"));
       device.addEventListener("gattserverdisconnected", function () {
         setBleUi("disconnected", "Disconnected");
-        logMsg("GATT disconnected (likely rejected TX write or out of range).");
+        logMsg("GATT disconnected.");
         if (!manualDisconnect) {
           reconnectTimer = setTimeout(attemptReconnect, 1000);
         }
@@ -539,66 +628,86 @@
     });
   }
 
-  /* ---------------- UI EVENT BINDINGS ---------------- */
-  function bindEvents() {
-    byId("btnConnect").addEventListener("click", connectVtb);
+  /* ---------------- SAFE EVENT HELPER & UI BINDINGS ---------------- */
+  function onClick(id, handler) {
+    var el = byId(id);
+    if (el) el.addEventListener("click", handler);
+  }
 
-    byId("wheelieBadge").addEventListener("click", function () {
+  function bindEvents() {
+    onClick("btnConnect", connectVtb);
+
+    onClick("btnViewToggle", function () {
+      setViewMode(state.viewMode === "map" ? "cam" : "map");
+    });
+
+    onClick("btnCamMirror", function () {
+      state.camMirrored = !state.camMirrored;
+      var camEl = byId("rearCam");
+      if (camEl) {
+        if (state.camMirrored) camEl.classList.add("mirror");
+        else camEl.classList.remove("mirror");
+      }
+      setText("btnCamMirror", state.camMirrored ? "Cam Mirror: ON" : "Cam Mirror: OFF");
+    });
+
+    onClick("wheelieBadge", function () {
       state.wheelieOn = !state.wheelieOn;
       updateHudUi();
       sendControlState(state.rideMode, state.wheelieOn);
     });
 
-    byId("btnMapTheme").addEventListener("click", function () {
+    onClick("btnMapTheme", function () {
       state.darkMap = !state.darkMap;
       if (state.darkMap) {
         document.body.classList.add("map-dark");
-        byId("btnMapTheme").textContent = "Map: Dark";
+        setText("btnMapTheme", "Map: Dark");
       } else {
         document.body.classList.remove("map-dark");
-        byId("btnMapTheme").textContent = "Map: Light";
+        setText("btnMapTheme", "Map: Light");
       }
     });
 
-    byId("btnMapLayer").addEventListener("click", function () {
+    onClick("btnMapLayer", function () {
       if (!map) return;
       state.satellite = !state.satellite;
       if (state.satellite) {
         map.removeLayer(streetLayer);
         satLayer.addTo(map);
         document.body.classList.remove("map-dark");
-        byId("btnMapLayer").textContent = "Layer: Sat";
+        setText("btnMapLayer", "Layer: Sat");
       } else {
         map.removeLayer(satLayer);
         streetLayer.addTo(map);
         if (state.darkMap) document.body.classList.add("map-dark");
-        byId("btnMapLayer").textContent = "Layer: Street";
+        setText("btnMapLayer", "Layer: Street");
       }
     });
 
-    byId("btnZoomIn").addEventListener("click", function () {
-      if (map) map.zoomIn();
-    });
-    byId("btnZoomOut").addEventListener("click", function () {
-      if (map) map.zoomOut();
-    });
-    byId("btnRecenter").addEventListener("click", function () {
+    onClick("btnRecenter", function () {
       state.followGps = true;
+      if (state.viewMode !== "map") {
+        setViewMode("map");
+      }
       if (map && state.lastPos) {
         map.setView([state.lastPos.lat, state.lastPos.lon], 16);
       }
     });
 
-    byId("btnSettings").addEventListener("click", function () {
-      byId("settingsModal").classList.add("open");
-    });
-    byId("btnCloseSettings").addEventListener("click", function () {
-      byId("settingsModal").classList.remove("open");
+    onClick("btnSettings", function () {
+      var modal = byId("settingsModal");
+      if (modal) modal.classList.add("open");
     });
 
-    byId("btnTxArmToggle").addEventListener("click", function () {
+    onClick("btnCloseSettings", function () {
+      var modal = byId("settingsModal");
+      if (modal) modal.classList.remove("open");
+    });
+
+    onClick("btnTxArmToggle", function () {
       state.txArmed = !state.txArmed;
       var btn = byId("btnTxArmToggle");
+      if (!btn) return;
       if (state.txArmed) {
         btn.textContent = "TX Write: ARMED (Live)";
         btn.className = "action-btn danger";
@@ -610,53 +719,65 @@
       }
     });
 
-    byId("btnTargetCharToggle").addEventListener("click", function () {
+    onClick("btnTargetCharToggle", function () {
       state.onlyPrimaryUart = !state.onlyPrimaryUart;
-      byId("btnTargetCharToggle").textContent = state.onlyPrimaryUart
+      setText("btnTargetCharToggle", state.onlyPrimaryUart
         ? "Target: FFE1/FFF1 Only"
-        : "Target: All Write Chars";
+        : "Target: All Write Chars");
     });
 
-    byId("btnTxProtocolToggle").addEventListener("click", function () {
+    onClick("btnTxProtocolToggle", function () {
       state.useFull61Tx = !state.useFull61Tx;
-      byId("btnTxProtocolToggle").textContent = state.useFull61Tx
+      setText("btnTxProtocolToggle", state.useFull61Tx
         ? "Format: Full 61B + Checksum"
-        : "Format: Short Frame";
+        : "Format: Short Frame");
     });
 
-    byId("btnZeroPitch").addEventListener("click", function () {
+    onClick("btnZeroPitch", function () {
       state.pitchOffsetDeg = state.rawPitchDeg;
       state.pitchDeg = 0;
       updateHudUi();
       logMsg("Pitch zeroed at raw offset " + state.pitchOffsetDeg + " deg.");
     });
 
-    byId("btnWheelieOn").addEventListener("click", function () {
+    onClick("btnWheelieOn", function () {
       state.wheelieOn = true;
       updateHudUi();
       sendControlState(state.rideMode, true);
     });
-    byId("btnWheelieOff").addEventListener("click", function () {
+
+    onClick("btnWheelieOff", function () {
       state.wheelieOn = false;
       updateHudUi();
       sendControlState(state.rideMode, false);
     });
-    byId("btnResetTrip").addEventListener("click", function () {
+
+    onClick("btnResetTrip", function () {
       state.tripMiles = 0;
-      byId("tripVal").textContent = "0.0 mi";
+      setText("tripVal", "0.0 mi");
       logMsg("Trip odometer reset.");
     });
 
-    byId("btnSendHex").addEventListener("click", function () {
-      var val = byId("txHexInput").value;
-      if (val) sendHexFrame(val);
+    onClick("btnSendHex", function () {
+      var inp = byId("txHexInput");
+      if (inp && inp.value) sendHexFrame(inp.value);
     });
 
-    byId("btnClearLog").addEventListener("click", function () {
-      byId("bleLog").textContent = "";
+    onClick("btnLoadLastFrame", function () {
+      var inp = byId("txHexInput");
+      if (!lastFrameHex) {
+        logMsg("No 61B frame captured yet.");
+        return;
+      }
+      if (inp) inp.value = lastFrameHex;
+      logMsg("Loaded last 61B frame into TX input.");
     });
 
-    byId("btnCopyLastFrame").addEventListener("click", function () {
+    onClick("btnClearLog", function () {
+      setText("bleLog", "");
+    });
+
+    onClick("btnCopyLastFrame", function () {
       if (!lastFrameHex) {
         logMsg("No 61B frame captured yet.");
         return;
@@ -684,6 +805,7 @@
     initMap();
     initGps();
     bindEvents();
-    logMsg("VTB Pegasus HUD " + APP_VERSION + " initialized (Safe Sync + Auto-Reconnect).");
+    updateHudUi();
+    logMsg("VTB Pegasus HUD " + APP_VERSION + " initialized (Clean HUD + Map/Cam Toggle).");
   });
 })();
