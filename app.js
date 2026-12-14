@@ -57,6 +57,14 @@
     return document.getElementById(id);
   }
 
+  function getMapEl() {
+    return $("map") || $("leaflet-map");
+  }
+
+  function getCamEl() {
+    return $("camera-video") || $("cam-video");
+  }
+
   function logLine(msg) {
     var ts = new Date().toTimeString().split(" ")[0];
     var entry = "[" + ts + "] " + msg;
@@ -310,7 +318,10 @@
   }
 
   function startCamera() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      logLine("CAM ERR: getUserMedia unavailable");
+      return;
+    }
     if (state.camStream) {
       state.camStream.getTracks().forEach(function (t) { t.stop(); });
       state.camStream = null;
@@ -320,11 +331,15 @@
       audio: false
     }).then(function (stream) {
       state.camStream = stream;
-      var vid = $("cam-video");
+      var vid = getCamEl();
       if (vid) {
+        vid.setAttribute("playsinline", "true");
+        vid.setAttribute("muted", "true");
+        vid.muted = true;
         vid.srcObject = stream;
         vid.play().catch(function () {});
       }
+      logLine("CAM: Stream active (" + state.camFacing + ")");
     }).catch(function (e) {
       logLine("CAM ERR: " + e.message);
     });
@@ -332,7 +347,7 @@
 
   function drawRacingOverlay() {
     var canvas = $("hud-canvas");
-    var vid = $("cam-video");
+    var vid = getCamEl();
     if (!canvas) return;
     var rect = canvas.getBoundingClientRect();
     if (rect.width > 10 && rect.height > 10) {
@@ -368,7 +383,7 @@
     ctx.font = "700 11px -apple-system, sans-serif";
     ctx.fillStyle = "#00e5ff";
     ctx.textAlign = "center";
-    var topTxt = "VTB MAX • " + state.telem.mode + " • " + state.telem.volts.toFixed(1) + "V";
+    var topTxt = "VTB MAX \u2022 " + state.telem.mode + " \u2022 " + state.telem.volts.toFixed(1) + "V";
     ctx.fillText(topTxt, cx, 25);
 
     var battPct = state.telem.bmsSoc !== null ? state.telem.bmsSoc : state.telem.soc;
@@ -453,6 +468,10 @@
     closeBtn.onclick = function () {
       URL.revokeObjectURL(url);
       modal.remove();
+      var liveVid = getCamEl();
+      if (liveVid && liveVid.paused) {
+        liveVid.play().catch(function () {});
+      }
     };
 
     row.appendChild(saveBtn);
@@ -469,7 +488,7 @@
     if (state.isRecording) {
       state.isRecording = false;
       if (btn) btn.classList.remove("recording");
-      if (btn) btn.textContent = "● REC";
+      if (btn) btn.textContent = "\u25cf REC";
       if (pill) pill.classList.add("hidden");
       if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
         state.mediaRecorder.stop();
@@ -510,7 +529,7 @@
       state.recStart = Date.now();
       if (btn) {
         btn.classList.add("recording");
-        btn.textContent = "■ STOP";
+        btn.textContent = "\u25a0 STOP";
       }
       if (pill) pill.classList.remove("hidden");
     } catch (e) {
@@ -519,8 +538,12 @@
   }
 
   function initMap() {
-    if (!window.L || !$("leaflet-map")) return;
-    state.gps.map = L.map("leaflet-map", {
+    var mapEl = getMapEl();
+    if (!window.L || !mapEl) {
+      logLine("MAP ERR: Leaflet or #map container missing");
+      return;
+    }
+    state.gps.map = L.map(mapEl, {
       zoomControl: false,
       attributionControl: false
     }).setView([38.2431, -93.3821], 15);
@@ -535,6 +558,10 @@
       weight: 2,
       fillOpacity: 1
     }).addTo(state.gps.map);
+
+    setTimeout(function () {
+      if (state.gps.map) state.gps.map.invalidateSize(true);
+    }, 200);
 
     if (navigator.geolocation) {
       navigator.geolocation.watchPosition(function (pos) {
@@ -585,7 +612,7 @@
     } else if (p === "stadia-dark" && k) {
       url = "https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=" + k;
     } else if (p === "custom" && state.cfg.customXyz) {
-      url = state.cfg.customXyz.replace("{key}", k);
+      url = state.cfg.customXyz.replace("{apikey}", k).replace("{key}", k);
     }
     state.gps.tileLayer = L.tileLayer(url, { maxZoom: 19 }).addTo(state.gps.map);
   }
@@ -602,9 +629,9 @@
     if ($("d-kw")) $("d-kw").textContent = state.telem.kw.toFixed(1) + " kW";
     if ($("d-phase-a")) $("d-phase-a").textContent = Math.round(state.telem.phaseAmps) + " A";
     if ($("d-pack-a")) $("d-pack-a").textContent = Math.round(state.telem.packAmps) + " A";
-    if ($("d-ctrl-t")) $("d-ctrl-t").textContent = state.telem.ctrlTemp + " °F";
-    if ($("d-mot-t")) $("d-mot-t").textContent = state.telem.motTemp + " °F";
-    if ($("d-pitch")) $("d-pitch").textContent = state.telem.pitch + "°";
+    if ($("d-ctrl-t")) $("d-ctrl-t").textContent = state.telem.ctrlTemp + " \u00b0F";
+    if ($("d-mot-t")) $("d-mot-t").textContent = state.telem.motTemp + " \u00b0F";
+    if ($("d-pitch")) $("d-pitch").textContent = state.telem.pitch + "\u00b0";
     if ($("d-mode")) $("d-mode").textContent = state.telem.mode;
 
     if (state.isRecording && $("rec-timer")) {
@@ -642,6 +669,11 @@
     }, 150);
   }
 
+  function closeDrawer() {
+    if ($("settings-drawer")) $("settings-drawer").classList.add("hidden");
+    if ($("drawer-backdrop")) $("drawer-backdrop").classList.add("hidden");
+  }
+
   function bindEvents() {
     if ($("btn-left-sig")) {
       $("btn-left-sig").onclick = function () {
@@ -670,7 +702,7 @@
         document.body.className = state.viewMode;
         $("btn-view-mode").textContent = labels[state.viewMode];
         if (state.gps.map) {
-          setTimeout(function () { state.gps.map.invalidateSize(); }, 60);
+          setTimeout(function () { state.gps.map.invalidateSize(true); }, 80);
         }
       };
     }
@@ -684,14 +716,12 @@
     if ($("btn-record")) $("btn-record").onclick = toggleRecord;
     if ($("btn-settings")) {
       $("btn-settings").onclick = function () {
-        $("settings-drawer").classList.remove("hidden");
+        if ($("settings-drawer")) $("settings-drawer").classList.remove("hidden");
+        if ($("drawer-backdrop")) $("drawer-backdrop").classList.remove("hidden");
       };
     }
-    if ($("btn-close-settings")) {
-      $("btn-close-settings").onclick = function () {
-        $("settings-drawer").classList.add("hidden");
-      };
-    }
+    if ($("btn-close-settings")) $("btn-close-settings").onclick = closeDrawer;
+    if ($("drawer-backdrop")) $("drawer-backdrop").onclick = closeDrawer;
 
     var tabs = document.querySelectorAll(".tab-btn");
     for (var i = 0; i < tabs.length; i++) {
@@ -699,7 +729,7 @@
         var target = this.getAttribute("data-tab");
         for (var j = 0; j < tabs.length; j++) tabs[j].classList.remove("active");
         this.classList.add("active");
-        var panes = document.querySelectorAll(".tab-pane");
+        var panes = document.querySelectorAll(".tab-panel, .tab-pane");
         for (var k = 0; k < panes.length; k++) {
           panes[k].classList.toggle("active", panes[k].id === target);
         }
@@ -753,7 +783,7 @@
         state.txArmed = !state.txArmed;
         $("btn-arm-tx").textContent = state.txArmed ? "DISARM WRITES" : "ARM BLE WRITES";
         $("btn-arm-tx").classList.toggle("armed", state.txArmed);
-        $("btn-send-hex").disabled = !state.txArmed;
+        if ($("btn-send-hex")) $("btn-send-hex").disabled = !state.txArmed;
       };
     }
     if ($("btn-send-hex")) $("btn-send-hex").onclick = sendHexPacket;
@@ -782,6 +812,6 @@
     startCamera();
     drawRacingOverlay();
     setInterval(refreshHud, 120);
-    logLine("HUD Ready (ES5 Safe + Video Preview Saver).");
+    logLine("HUD Ready (ES5 Safe + Map/Camera IDs Synced).");
   });
 })();
